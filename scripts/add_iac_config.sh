@@ -30,17 +30,17 @@ check_required_env_var() {
 # ===== ENVIRONMENT SETUP =====
 export SRCDIR="$(pwd)"
 export IAC_BUILD_DIR="${IAC_BUILD_DIR:-/var/tmp/iac-ci}"
-export ENV_FILE="${IAC_BUILD_DIR}/build_env_vars.env"
 
-# Load existing environment
-if [ ! -f "$ENV_FILE" ]; then
-    log_info "ERROR: Environment file not found at $ENV_FILE"
+# Load environment variables from DynamoDB
+TEMP_ID=$(mktemp -u -t iac-ci-XXXXXX | xargs basename)
+mkdir -p /tmp/${TEMP_ID}
+TEMP_ID_OUTPUT=$(source "$SRCDIR/scripts/get_env_var.sh" "$TEMP_ID" 2>&1)
+if [ $? -ne 0 ]; then
+    log_info "ERROR: Failed to load deployment variables from DynamoDB"
     log_info "Please run the main installation script first."
     exit 1
 fi
-
-log_info "Loading environment from $ENV_FILE"
-source "$ENV_FILE"
+source /tmp/${TEMP_ID}/.env
 
 # ===== PARAMETER VALIDATION =====
 usage() {
