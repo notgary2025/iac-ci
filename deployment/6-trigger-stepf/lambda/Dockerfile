@@ -1,9 +1,9 @@
-ARG python_release=3.9
-ARG python_version=3.9
+ARG python_release=3.11
+ARG python_version=3.11
 
 FROM public.ecr.aws/docker/library/python:${python_version} as build
 
-ARG python_release=3.9
+ARG python_release=3.11
 ARG pkg_name=PleaseSetPkgName
 ARG s3_bucket=PleaseSetS3Bucket
 ARG share_dir=/var/tmp/share
@@ -35,7 +35,7 @@ RUN mv $SHARE_DIR/venv/lib/python${PYTHON_RELEASE}/site-packages $SHARE_DIR/app
 # create the upload container
 FROM public.ecr.aws/docker/library/alpine:3.18.4
 
-ARG python_release=3.9
+ARG python_release=3.11
 ARG pkg_name=PleaseSetPkgName
 ARG s3_bucket=PleaseSetS3Bucket
 ARG share_dir=/var/tmp/share

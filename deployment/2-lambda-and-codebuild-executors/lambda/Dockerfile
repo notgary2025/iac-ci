@@ -1,6 +1,6 @@
-FROM public.ecr.aws/docker/library/python:3.10 AS build
+FROM public.ecr.aws/docker/library/python:3.11 AS build
 
-ENV PYTHON_RELEASE=3.10
+ENV PYTHON_RELEASE=3.11
 ENV BUILD_DIR=/var/tmp/build
 
 RUN mkdir -p $BUILD_DIR

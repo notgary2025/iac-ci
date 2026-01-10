@@ -48,16 +48,26 @@ build_lambda_package() {
     echo "DOCKER_TEMP_IMAGE => ${DOCKER_TEMP_IMAGE}"
     echo "######################################################"
 
+    # Detect if we need sudo for docker
+    if docker ps &> /dev/null; then
+        DOCKER_CMD="docker"
+    elif sudo docker ps &> /dev/null; then
+        DOCKER_CMD="sudo docker"
+    else
+        echo "ERROR: Docker is not accessible. Please configure Docker permissions."
+        exit 9
+    fi
+
     # Build Docker image
-    docker build --build-arg pkg_name=$LAMBDA_PKG_NAME -t $DOCKER_TEMP_IMAGE . -f $DOCKERFILE_LAMBDA || exit 9
+    $DOCKER_CMD build --build-arg pkg_name=$LAMBDA_PKG_NAME -t $DOCKER_TEMP_IMAGE . -f $DOCKERFILE_LAMBDA || exit 9
     rm -rf $DOCKERFILE_LAMBDA
 
     # Create container and extract zip file
-    docker create --name $DOCKER_TEMP_IMAGE $DOCKER_TEMP_IMAGE || { echo "Could not create docker image"; exit 9; }
+    $DOCKER_CMD create --name $DOCKER_TEMP_IMAGE $DOCKER_TEMP_IMAGE || { echo "Could not create docker image"; exit 9; }
     echo -e "\n"
-    docker cp $DOCKER_TEMP_IMAGE:$LAMBDA_PKG_DIR/base.zip ./base.zip || { echo "Could not copy base.zip file from docker image"; exit 9; }
+    $DOCKER_CMD cp $DOCKER_TEMP_IMAGE:$LAMBDA_PKG_DIR/base.zip ./base.zip || { echo "Could not copy base.zip file from docker image"; exit 9; }
     echo -e "\n"
-    docker rm $DOCKER_TEMP_IMAGE > /dev/null 2>&1
+    $DOCKER_CMD rm $DOCKER_TEMP_IMAGE > /dev/null 2>&1
 
     # Process the zip file
     rm -rf temp

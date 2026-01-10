@@ -10,7 +10,7 @@ resource "aws_lambda_function" "default" {
 
   function_name = var.environment_name
   handler       = "main.handler"
-  runtime       = "python3.9"
+  runtime       = "python3.11"
   timeout       = 800
   memory_size   = 1024
   s3_bucket     = var.lambda_bucket_name

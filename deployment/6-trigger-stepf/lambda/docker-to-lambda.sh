@@ -1,7 +1,7 @@
 #!/bin/bash
 
 export DOCKER_TEMP_IMAGE=${DOCKER_TEMP_IMAGE:=temp-lambda-pkg}
-export PYTHON_VERSION=${PYTHON_VERSION:=3.8}
+export PYTHON_VERSION=${PYTHON_VERSION:=3.11}
 export CODEBUILD_ENV=${CODEBUILD_ENV:=true}
 
 export MAJOR_VERSION=$(echo $PYTHON_VERSION | cut -d "." -f 1)

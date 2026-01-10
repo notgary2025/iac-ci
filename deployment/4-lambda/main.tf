@@ -4,7 +4,7 @@
 
 # Variables:
 # s3_bucket          - S3 bucket where Lambda deployment packages are stored
-# runtime            - Runtime environment for Lambda functions (e.g., python3.8)
+# runtime            - Runtime environment for Lambda functions (e.g., python3.11)
 # memory_size        - Memory allocation for Lambda functions in MB
 # lambda_timeout     - Maximum execution time allowed for Lambda functions
 # lambda_layers      - Lambda layers for shared code and dependencies

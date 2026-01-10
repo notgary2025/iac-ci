@@ -152,14 +152,14 @@ import os
 
 sys.path = [
    '/var/task', 
-   '/opt/python/lib/python3.9/site-packages', 
+   '/opt/python/lib/python3.11/site-packages', 
    '/opt/python', 
    '/var/runtime', 
-   '/var/lang/lib/python39.zip', 
-   '/var/lang/lib/python3.9', 
-   '/var/lang/lib/python3.9/lib-dynload', 
-   '/var/lang/lib/python3.9/site-packages', 
-   '/opt/python/lib/python3.9/site-packages', 
+   '/var/lang/lib/python311.zip', 
+   '/var/lang/lib/python3.11', 
+   '/var/lang/lib/python3.11/lib-dynload', 
+   '/var/lang/lib/python3.11/site-packages', 
+   '/opt/python/lib/python3.11/site-packages', 
    '/opt/python']
 
 import argparse
@@ -258,14 +258,14 @@ import os
 
 sys.path = [
    '/var/task', 
-   '/opt/python/lib/python3.9/site-packages', 
+   '/opt/python/lib/python3.11/site-packages', 
    '/opt/python', 
    '/var/runtime', 
-   '/var/lang/lib/python39.zip', 
-   '/var/lang/lib/python3.9', 
-   '/var/lang/lib/python3.9/lib-dynload', 
-   '/var/lang/lib/python3.9/site-packages', 
-   '/opt/python/lib/python3.9/site-packages', 
+   '/var/lang/lib/python311.zip', 
+   '/var/lang/lib/python3.11', 
+   '/var/lang/lib/python3.11/lib-dynload', 
+   '/var/lang/lib/python3.11/site-packages', 
+   '/opt/python/lib/python3.11/site-packages', 
    '/opt/python']
 
 def decode_file(input_file, output_file):
@@ -317,14 +317,14 @@ import os
 
 sys.path = [
    '/var/task', 
-   '/opt/python/lib/python3.9/site-packages', 
+   '/opt/python/lib/python3.11/site-packages', 
    '/opt/python', 
    '/var/runtime', 
-   '/var/lang/lib/python39.zip', 
-   '/var/lang/lib/python3.9', 
-   '/var/lang/lib/python3.9/lib-dynload', 
-   '/var/lang/lib/python3.9/site-packages', 
-   '/opt/python/lib/python3.9/site-packages', 
+   '/var/lang/lib/python311.zip', 
+   '/var/lang/lib/python3.11', 
+   '/var/lang/lib/python3.11/lib-dynload', 
+   '/var/lang/lib/python3.11/site-packages', 
+   '/opt/python/lib/python3.11/site-packages', 
    '/opt/python']
    
 from cryptography.fernet import Fernet
@@ -491,14 +491,14 @@ import os
 
 sys.path = [
    '/var/task', 
-   '/opt/python/lib/python3.9/site-packages', 
+   '/opt/python/lib/python3.11/site-packages', 
    '/opt/python', 
    '/var/runtime', 
-   '/var/lang/lib/python39.zip', 
-   '/var/lang/lib/python3.9', 
-   '/var/lang/lib/python3.9/lib-dynload', 
-   '/var/lang/lib/python3.9/site-packages', 
-   '/opt/python/lib/python3.9/site-packages', 
+   '/var/lang/lib/python311.zip', 
+   '/var/lang/lib/python3.11', 
+   '/var/lang/lib/python3.11/lib-dynload', 
+   '/var/lang/lib/python3.11/site-packages', 
+   '/opt/python/lib/python3.11/site-packages', 
    '/opt/python']
 
 if os.environ.get('LC_CTYPE', '') == 'UTF-8':

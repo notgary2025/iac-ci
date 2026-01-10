@@ -14,7 +14,7 @@ variable "s3_bucket" {
 variable "runtime" {
   description = "The runtime environment for the Lambda function"
   type        = string
-  default     = "python3.9"
+  default     = "python3.11"
 }
 
 variable "lambda_layers" {
