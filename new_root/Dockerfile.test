@@ -1,0 +1,23 @@
+# Use Python 3.11 slim image
+FROM python:3.11-slim
+
+# Set working directory
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y gcc && rm -rf /var/lib/apt/lists/*
+
+# Copy and install Python dependencies from requirements.txt only
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy source code and tests
+COPY src/ ./src/
+COPY tests/ ./tests/
+COPY *.py ./
+
+# Set PYTHONPATH
+ENV PYTHONPATH=/app/src
+
+# Run tests to verify everything works
+CMD ["python", "-m", "pytest", "tests/pr_managers/test_github_pr_manager.py", "-v", "--tb=short"]
