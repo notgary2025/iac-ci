@@ -6,9 +6,10 @@ extracting proven patterns from the legacy GitHubRepo class.
 """
 
 import os
-import requests
+import re
 import time
-from typing import List, Dict, Any
+import requests
+from typing import List, Dict, Any, Optional
 
 from .base import PRCommentManagerBase
 
@@ -25,21 +26,26 @@ class GitHubPRCommentManager(PRCommentManagerBase):
     - Error response handling
     """
     
-    def __init__(self, token: str = None):
+    def __init__(self, token: str = None, repo_name: str = None):
         """
         Initialize the GitHub PR comment manager.
         
         Args:
-            env_file (str): Path to .env file containing GitHub token
+            token (str): GitHub token for authentication
+            repo_name (str): Default repository in format "owner/repo"
         """
-        # Get GitHub token from environment
+        # Get GitHub token from parameter or environment
         self.token = token
-
         if not self.token:
             self.token = os.getenv("GITHUB_TOKEN")
+        if not self.token:
+            self.token = os.getenv("IAC_CI_GITHUB_TOKEN")
 
         if not self.token:
-            raise ValueError("GITHUB_TOKEN not found in environment variables")
+            raise ValueError("GitHub token not found in environment variables (GITHUB_TOKEN or IAC_CI_GITHUB_TOKEN)")
+        
+        # Set default repository
+        super().__init__(default_repo=repo_name or "williaumwu/test-pr-comments")
         
         # Set base headers for authentication (proven pattern from legacy code)
         self.headers = {'Authorization': f'token {self.token}'}
@@ -64,23 +70,13 @@ class GitHubPRCommentManager(PRCommentManagerBase):
         parts = repo.split('/', 1)
         return parts[0], parts[1]
     
-    def _construct_url(self, owner: str, repo_name: str, pr_number: int, endpoint: str = "") -> str:
-        """
-        Construct GitHub API URL (proven pattern from legacy code).
-        
-        Args:
-            owner (str): Repository owner
-            repo_name (str): Repository name
-            pr_number (int): Pull request number
-            endpoint (str): Additional endpoint path
-            
-        Returns:
-            str: Complete GitHub API URL
-        """
-        base_url = f'https://api.github.com/repos/{owner}/{repo_name}/pulls/{pr_number}'
-        if endpoint:
-            return f'{base_url}/{endpoint}'
-        return base_url
+    def _construct_url(self, owner: str, repo: str, pr_number: int, endpoint: str) -> str:
+        """Construct GitHub API URL for PR comments."""
+        # For PR comments, GitHub uses the issues endpoint, not pulls endpoint
+        if endpoint == "comments":
+            return f'https://api.github.com/repos/{owner}/{repo}/issues/{pr_number}/comments'
+        else:
+            return f'https://api.github.com/repos/{owner}/{repo}/pulls/{pr_number}/{endpoint}'
     
     def _handle_response_error(self, response: requests.Response, operation: str, comment_id: int = None):
         """
@@ -134,12 +130,22 @@ class GitHubPRCommentManager(PRCommentManagerBase):
         
         raise Exception(f"Request failed after {self.max_retries} attempts")
     
-    def search_comments(self, repo: str, pr_number: int, search_string: str) -> List[int]:
+    def search_comments(self, repo: str, pr_number: int, search_str: str, tags: List[str] = None) -> List[int]:
         """
-        Search for comments containing the specified string.
+        Search for comments by tag block at LAST LINE only.
         
-        Uses proven pagination patterns from legacy get_pr_comments() method.
+        Always looks at the last line for tag blocks - no whole body searching.
+        
+        Args:
+            repo (str): Repository name in format "owner/repo"
+            pr_number (int): Pull request number
+            search_str (str): The main search string (###search_str###)
+            tags (List[str]): Optional list of tags that must be present
+            
+        Returns:
+            List[int]: List of comment IDs with matching tag blocks at last line
         """
+        repo = repo or self.default_repo
         owner, repo_name = self._parse_repo(repo)
         url = self._construct_url(owner, repo_name, pr_number, "comments")
         
@@ -161,9 +167,12 @@ class GitHubPRCommentManager(PRCommentManagerBase):
             if not data:  # No more pages
                 break
         
-            # Filter comments by search string (proven pattern from _filter_comment_by_tag)
+            # Filter comments by tag block at last line only
             for comment in data:
-                if search_string in comment.get('body', ''):
+                comment_body = comment.get('body', '')
+                
+                # Always check last line for tag block
+                if self._has_tag_block_at_last_line(comment_body, search_str, tags):
                     matching_comment_ids.append(comment['id'])
             
             # For testing with mocks, don't continue pagination if we have data
@@ -175,12 +184,48 @@ class GitHubPRCommentManager(PRCommentManagerBase):
         
         return matching_comment_ids
     
+    def _has_tag_block_at_last_line(self, comment_body: str, search_str: str, tags: List[str] = None) -> bool:
+        """Check if comment has tag block at last line with optional tag matching."""
+        lines = comment_body.strip().split('\n')
+        if not lines:
+            return False
+        
+        # Find the last non-empty line
+        last_line = None
+        for line in reversed(lines):
+            if line.strip():
+                last_line = line.strip()
+                break
+        
+        if not last_line:
+            return False
+        
+        # Check if last line is a tag block with the search string
+        pattern = rf'^###{re.escape(search_str)}###\s*(.*)$'
+        match = re.match(pattern, last_line)
+        
+        if not match:
+            return False
+        
+        # If tags specified, check if all required tags are present
+        if tags:
+            tags_str = match.group(1).strip()
+            existing_tags = [tag.strip() for tag in tags_str.split() if tag.startswith('#')]
+            existing_tags = [tag[1:] for tag in existing_tags]  # Remove # prefix
+            
+            required_tags = [tag.strip() for tag in tags if tag.strip()]
+            return all(tag in existing_tags for tag in required_tags)
+        
+        # If no tags specified, just matching search_str is enough
+        return True
+    
     def create_comment(self, repo: str, pr_number: int, body: str) -> Dict[str, Any]:
         """
         Create a new comment on a pull request.
         
         Uses proven patterns from legacy add_pr_comment() method.
         """
+        repo = repo or self.default_repo
         owner, repo_name = self._parse_repo(repo)
         # Use issues comments endpoint for general PR comments (not review comments)
         url = f'https://api.github.com/repos/{owner}/{repo_name}/issues/{pr_number}/comments'
@@ -199,13 +244,14 @@ class GitHubPRCommentManager(PRCommentManagerBase):
             }
         else:
             self._handle_response_error(response, "create comment")
-    
+        
     def update_comment(self, repo: str, comment_id: int, body: str) -> bool:
         """
         Update an existing comment.
         
         Uses proven patterns from legacy update_pr_comment() method.
         """
+        repo = repo or self.default_repo
         owner, repo_name = self._parse_repo(repo)
         url = f'https://api.github.com/repos/{owner}/{repo_name}/issues/comments/{comment_id}'
         
@@ -219,13 +265,14 @@ class GitHubPRCommentManager(PRCommentManagerBase):
             return True
         else:
             self._handle_response_error(response, "update comment", comment_id)
-    
+        
     def delete_comment(self, repo: str, comment_id: int) -> bool:
         """
         Delete a comment.
         
         Uses proven patterns from legacy delete_pr_comment() method.
         """
+        repo = repo or self.default_repo
         owner, repo_name = self._parse_repo(repo)
         url = f'https://api.github.com/repos/{owner}/{repo_name}/issues/comments/{comment_id}'
         
@@ -235,3 +282,31 @@ class GitHubPRCommentManager(PRCommentManagerBase):
             return True
         else:
             self._handle_response_error(response, "delete comment", comment_id)
+
+    def upsert_comment(self, repo: str, pr_number: int, search_str: str, comment_body: str, tags: List[str]) -> Dict[str, Any]:
+        """
+        Add comment if not found, update/clobber if found.
+        """
+        repo = repo or self.default_repo
+        
+        # Search for existing comments
+        comment_ids = self.search_comments(repo, pr_number, search_str, tags)
+        
+        if comment_ids:
+            # Update/clobber existing comment
+            comment_id = comment_ids[0]
+            full_body = f"{comment_body}\n\n{self.format_tags(search_str, tags)}"
+            success = self.update_comment(repo, comment_id, full_body)
+            return {
+                "id": comment_id,
+                "status": success,
+                "action": "updated"
+            }
+        else:
+            # Create new comment
+            full_body = f"{comment_body}\n\n{self.format_tags(search_str, tags)}"
+            result = self.create_comment(repo, pr_number, full_body)
+            result["action"] = "created"
+            return result
+
+    
