@@ -14,7 +14,7 @@ from time import time
 import json
 import base64
 
-from src.runners.lambda_ import LambdaRunner
+from src.runners.lambda_ import LambdaRunner, TimeoutError
 
 
 class TestLambdaRunner:

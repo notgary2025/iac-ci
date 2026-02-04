@@ -19,7 +19,7 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 # Copy source code and tests
 COPY src/ /app/src/
 COPY tests/ /app/tests/
-COPY new_root/scripts/ /app/scripts/
+COPY scripts/ /app/scripts/
 
 # Set Python path
 ENV PYTHONPATH=/app

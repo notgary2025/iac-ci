@@ -117,8 +117,8 @@ class TestS3Base:
             error.response = {'Error': {'Code': error_code}}
             assert s3._is_retryable_error(error) is False
     
-    def test_retry_operation(self):
-        """Test retry operation without try/except."""
+    def test_retry_operation_success(self):
+        """Test retry operation succeeds on first try."""
         s3 = S3Base()
         mock_func = Mock(return_value="success")
         
@@ -126,6 +126,64 @@ class TestS3Base:
         
         assert result == "success"
         mock_func.assert_called_once_with("arg1", kwarg1="value1")
+    
+    def test_retry_operation_retryable_error_then_success(self):
+        """Test retry operation succeeds after retryable error."""
+        s3 = S3Base()
+        s3.wait_int = 0  # No delay for testing
+        s3.total_retries = 3
+        
+        # Create a retryable error
+        retryable_error = Mock()
+        retryable_error.response = {'Error': {'Code': 'ThrottlingException'}}
+        
+        # First call fails, second succeeds
+        mock_func = Mock(side_effect=[retryable_error, "success"])
+        
+        with patch.object(s3, '_is_retryable_error', return_value=True):
+            with patch('time.sleep'):  # Mock sleep to speed up test
+                result = s3._retry_operation(mock_func, "arg1")
+        
+        assert result == "success"
+        assert mock_func.call_count == 2
+    
+    def test_retry_operation_non_retryable_error(self):
+        """Test retry operation fails immediately on non-retryable error."""
+        s3 = S3Base()
+        s3.total_retries = 3
+        
+        # Create a non-retryable error
+        non_retryable_error = Mock()
+        non_retryable_error.response = {'Error': {'Code': 'NoSuchBucket'}}
+        
+        mock_func = Mock(side_effect=non_retryable_error)
+        
+        with patch.object(s3, '_is_retryable_error', return_value=False):
+            with pytest.raises(StorageError, match="Operation failed"):
+                s3._retry_operation(mock_func, "arg1")
+        
+        # Should only be called once (no retries for non-retryable)
+        assert mock_func.call_count == 1
+    
+    def test_retry_operation_max_retries_exceeded(self):
+        """Test retry operation fails after max retries."""
+        s3 = S3Base()
+        s3.wait_int = 0  # No delay for testing
+        s3.total_retries = 3
+        
+        # Create a retryable error that persists
+        retryable_error = Mock()
+        retryable_error.response = {'Error': {'Code': 'ThrottlingException'}}
+        
+        mock_func = Mock(side_effect=retryable_error)
+        
+        with patch.object(s3, '_is_retryable_error', return_value=True):
+            with patch('time.sleep'):  # Mock sleep to speed up test
+                with pytest.raises(StorageError, match="Operation failed after"):
+                    s3._retry_operation(mock_func, "arg1")
+        
+        # Should be called total_retries times
+        assert mock_func.call_count == s3.total_retries
     
     def test_bucket_exists_true(self):
         """Test bucket exists returns True."""

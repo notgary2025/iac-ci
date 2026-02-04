@@ -95,7 +95,6 @@ class S3Base(StorageBase):
     def _retry_operation(self, operation_func, *args, **kwargs):
         """
         Execute an operation with retry logic from legacy patterns.
-        NO try/except blocks - errors propagate naturally as specified.
         
         Args:
             operation_func: Function to execute
@@ -108,10 +107,14 @@ class S3Base(StorageBase):
         Raises:
             StorageError: If operation fails after retries or non-retryable error
         """
-        retry = 0
-        
-        while True:
-            return operation_func(*args, **kwargs)
+        for retry in range(self.total_retries):
+            try:
+                return operation_func(*args, **kwargs)
+            except ClientError as e:
+                if self._is_retryable_error(e) and retry < self.total_retries - 1:
+                    sleep(self.wait_int * (retry + 1))
+                    continue
+                raise StorageError(f"Operation failed after {retry + 1} attempts: {e}") from e
     
     def bucket_exists(self, bucket_name: str) -> bool:
         """

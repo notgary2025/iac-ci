@@ -44,8 +44,9 @@ class GitHubPRCommentManager(PRCommentManagerBase):
         if not self.token:
             raise ValueError("GitHub token not found in environment variables (GITHUB_TOKEN or IAC_CI_GITHUB_TOKEN)")
         
-        # Set default repository
-        super().__init__(default_repo=repo_name or "williaumwu/test-pr-comments")
+        # Set default repository (configurable via environment)
+        default_repo = repo_name or os.getenv("IAC_CI_DEFAULT_REPO", "williaumwu/test-pr-comments")
+        super().__init__(default_repo=default_repo)
         
         # Set base headers for authentication (proven pattern from legacy code)
         self.headers = {'Authorization': f'token {self.token}'}

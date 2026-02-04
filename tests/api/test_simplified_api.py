@@ -1,92 +1,119 @@
 #!/usr/bin/env python3
 """
-Test the simplified tag management API with real GitHub API
+Integration tests for simplified tag management API with real GitHub API.
+
+These tests require a valid GitHub token and make real API calls.
+Run with: pytest tests/api/test_simplified_api.py -v --integration
 """
 
 import os
-import sys
 import time
-sys.path.insert(0, '/app/src')
+import pytest
 
-from pr_managers.github import GitHubPRCommentManager
+from src.pr_managers.github import GitHubPRCommentManager
 
-def test_simplified_api():
-    """Test the simplified API"""
+
+@pytest.mark.integration
+class TestSimplifiedAPI:
+    """Test the simplified tag management API with real GitHub."""
     
-    try:
-        github_token = os.getenv("IAC_CI_GITHUB_TOKEN")
+    @pytest.fixture(scope="class")
+    def manager(self):
+        """Create GitHubPRCommentManager for testing."""
+        github_token = os.getenv("IAC_CI_GITHUB_TOKEN") or os.getenv("GITHUB_TOKEN")
         if not github_token:
-            print("❌ IAC_CI_GITHUB_TOKEN not found in environment")
-            return False
-            
-        # Initialize with default repo
-        manager = GitHubPRCommentManager(token=github_token, repo_name="williaumwu/test-pr-comments")
-        pr_number = 1
+            pytest.skip("GitHub token not available (IAC_CI_GITHUB_TOKEN or GITHUB_TOKEN)")
         
-        print(f"🏷️ Testing simplified API on {manager.default_repo}#{pr_number}")
-        
-        # Test 1: Create comment with tags
-        print("📝 Test 1: Create comment with tags...")
+        repo = os.getenv("TEST_GITHUB_REPO", "williaumwu/test-pr-comments")
+        return GitHubPRCommentManager(token=github_token, repo_name=repo)
+    
+    @pytest.fixture(scope="class")
+    def pr_number(self):
+        """Get PR number for testing."""
+        return int(os.getenv("TEST_GITHUB_PR_NUMBER", "1"))
+    
+    def test_create_comment_with_tags(self, manager, pr_number):
+        """Test creating a comment with tags."""
+        unique_search = f"test-create-{int(time.time())}"
         body = "This is a deployment comment."
         tags = ["production", "aws", "ec2"]
-        result = manager.create_comment(manager.default_repo, pr_number, f"{body}\n\n{manager.format_tags('deployment', tags)}")
+        full_body = f"{body}\n\n{manager.format_tags(unique_search, tags)}"
         
-        if not result['status']:
-            print("❌ Failed to create comment")
-            return False
-            
-        comment_id = result['id']
-        print(f"✅ Created comment ID: {comment_id}")
+        result = manager.create_comment(manager.default_repo, pr_number, full_body)
         
-        # Test 2: Search comments with tags
-        print("📝 Test 2: Search comments with tags...")
-        comment_ids = manager.search_comments(manager.default_repo, pr_number, "deployment", ["production", "aws"])
+        assert result['status'], "Failed to create comment"
+        assert 'id' in result, "Result should contain comment ID"
+        assert result['id'] > 0, "Comment ID should be positive"
+    
+    def test_search_comments_with_tags(self, manager, pr_number):
+        """Test searching comments with specific tags."""
+        unique_search = f"test-search-{int(time.time())}"
+        body = "Searchable comment."
+        tags = ["searchable", "test"]
+        full_body = f"{body}\n\n{manager.format_tags(unique_search, tags)}"
         
-        if comment_ids:
-            print(f"✅ Found {len(comment_ids)} matching comments")
-        else:
-            print("❌ No matching comments found")
-            return False
+        # Create the comment first
+        result = manager.create_comment(manager.default_repo, pr_number, full_body)
+        assert result['status'], "Failed to create comment for search test"
         
-        # Test 3: Upsert comment (should update existing)
-        print("📝 Test 3: Upsert comment (update existing)...")
-        new_body = "Updated deployment information."
-        new_tags = ["production", "aws", "ec2", "monitoring"]
-        result = manager.upsert_comment(manager.default_repo, pr_number, "deployment", new_body, new_tags)
+        # Search with matching tags
+        found = manager.search_comments(manager.default_repo, pr_number, unique_search, ["searchable"])
+        assert found, "Should find comment with 'searchable' tag"
+        assert result['id'] in found, "Created comment should be in search results"
+    
+    def test_search_comments_without_tags(self, manager, pr_number):
+        """Test searching comments without specifying tags."""
+        unique_search = f"test-notags-{int(time.time())}"
+        body = "Comment for no-tag search."
+        tags = ["notags", "test"]
+        full_body = f"{body}\n\n{manager.format_tags(unique_search, tags)}"
         
-        if result['status'] and result['action'] == 'updated':
-            print(f"✅ Updated comment ID: {result['id']}")
-        else:
-            print("❌ Failed to upsert comment")
-            return False
+        # Create the comment
+        result = manager.create_comment(manager.default_repo, pr_number, full_body)
+        assert result['status'], "Failed to create comment"
         
-        # Test 4: Upsert comment with new search string (should create new)
-        print("📝 Test 4: Upsert comment (create new)...")
-        unique_search = f"test-{int(time.time())}"
-        result = manager.upsert_comment(manager.default_repo, pr_number, unique_search, "Security scan results.", ["security", "owasp"])
+        # Search without tags (should find by search string only)
+        found = manager.search_comments(manager.default_repo, pr_number, unique_search)
+        assert found, "Should find comment by search string only"
+    
+    def test_upsert_creates_new_comment(self, manager, pr_number):
+        """Test that upsert creates a new comment when none exists."""
+        unique_search = f"test-upsert-new-{int(time.time())}"
+        body = "New comment via upsert."
+        tags = ["upsert", "new"]
         
-        if result['status'] and result['action'] == 'created':
-            print(f"✅ Created new comment ID: {result['id']}")
-        else:
-            print("❌ Failed to create new comment")
-            return False
+        result = manager.upsert_comment(manager.default_repo, pr_number, unique_search, body, tags)
         
-        # Test 5: Search without tags
-        print("📝 Test 5: Search without tags...")
-        comment_ids = manager.search_comments(manager.default_repo, pr_number, "deployment")
+        assert result['status'], "Upsert should succeed"
+        assert result['action'] == 'created', "Should create new comment"
+        assert 'id' in result, "Result should contain comment ID"
+    
+    def test_upsert_updates_existing_comment(self, manager, pr_number):
+        """Test that upsert updates an existing comment."""
+        unique_search = f"test-upsert-update-{int(time.time())}"
         
-        if comment_ids:
-            print(f"✅ Found {len(comment_ids)} comments with 'deployment'")
-        else:
-            print("❌ No comments found with 'deployment'")
-            return False
+        # First create
+        body1 = "Original comment."
+        tags1 = ["original"]
+        result1 = manager.upsert_comment(manager.default_repo, pr_number, unique_search, body1, tags1)
+        assert result1['status'], "First upsert should succeed"
+        assert result1['action'] == 'created', "First upsert should create"
         
-        print("🎉 All simplified API tests passed!")
-        return True
+        original_id = result1['id']
         
-    except Exception as e:
-        print(f"❌ Test failed: {e}")
-        return False
-
-if __name__ == "__main__":
-    test_simplified_api()
+        # Then update
+        body2 = "Updated comment."
+        tags2 = ["updated"]
+        result2 = manager.upsert_comment(manager.default_repo, pr_number, unique_search, body2, tags2)
+        
+        assert result2['status'], "Second upsert should succeed"
+        assert result2['action'] == 'updated', "Second upsert should update"
+        assert result2['id'] == original_id, "Should update same comment"
+    
+    def test_format_tags(self, manager):
+        """Test the format_tags helper method."""
+        result = manager.format_tags("deployment", ["prod", "aws"])
+        
+        assert "###deployment###" in result, "Should contain search string"
+        assert "#prod" in result, "Should contain prod tag"
+        assert "#aws" in result, "Should contain aws tag"

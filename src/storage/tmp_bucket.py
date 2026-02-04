@@ -83,9 +83,6 @@ class TmpBucketDB(S3Base):
         if not self.bucket_name:
             raise ValueError("Bucket name must be set")
         
-        import os
-        from datetime import datetime
-        
         # Create object key with timestamp
         timestamp = datetime.utcnow().isoformat()
         filename = os.path.basename(temp_file)

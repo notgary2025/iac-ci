@@ -18,6 +18,11 @@ from typing import Dict, Any, Optional
 from .base import IaCRunnerBase
 
 
+class TimeoutError(Exception):
+    """Custom exception for Lambda timeout scenarios."""
+    pass
+
+
 class LambdaRunner(IaCRunnerBase):
     """
     AWS Lambda implementation of IaCRunnerBase.

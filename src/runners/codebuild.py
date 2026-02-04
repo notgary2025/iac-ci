@@ -67,10 +67,18 @@ class CodeBuildRunner(IaCRunnerBase):
                 aws_session_token=self.aws_session_token,
                 region_name=self.aws_region
             )
+            self.s3_resource = boto3.resource(
+                's3',
+                aws_access_key_id=self.aws_access_key_id,
+                aws_secret_access_key=self.aws_secret_access_key,
+                aws_session_token=self.aws_session_token,
+                region_name=self.aws_region
+            )
         else:
             # Let boto3 use its default credential chain
             self.codebuild_client = boto3.client('codebuild', region_name=self.aws_region)
             self.s3_client = boto3.client('s3', region_name=self.aws_region)
+            self.s3_resource = boto3.resource('s3', region_name=self.aws_region)
         
         # Configure logging to reduce noise
         logging.basicConfig()
@@ -185,8 +193,11 @@ class CodeBuildRunner(IaCRunnerBase):
         Raises:
             Exception: If stop operation fails
         """
-        self.codebuild_client.stop_build(id=build_id)
-        return True
+        try:
+            self.codebuild_client.stop_build(id=build_id)
+            return True
+        except ClientError as e:
+            raise Exception(f"Failed to stop build {build_id}: {e}")
     
     def get_log(self, build_id: str) -> str:
         """
@@ -235,7 +246,7 @@ class CodeBuildRunner(IaCRunnerBase):
         except Exception as e:
             logging.warning(f"S3 log retrieval with default naming failed for build {build_id}: {e}")
 
-        return
+        return f"Failed to retrieve logs for build {build_id} from S3 or CloudWatch"
     
     def _get_build_status(self, build_ids: List[str]) -> Dict[str, Dict[str, str]]:
         """
@@ -384,12 +395,12 @@ class CodeBuildRunner(IaCRunnerBase):
             log_name = f"codebuild/logs/{log_elements[1]}"
             log_bucket = log_elements[0].split("arn:aws:s3:::")[1]
         else:
-            # Use default naming convention
+            # Use default naming convention (configurable via environment)
             log_name = f"codebuild/logs/{build_id_suffix}.gz"
-            log_bucket = "config0-logs"  # Default bucket name
+            log_bucket = os.getenv("IAC_CI_LOG_BUCKET", "config0-logs")
         
-        # Get S3 object
-        obj = self.s3_client.Object(log_bucket, log_name)
+        # Get S3 object using resource (not client)
+        obj = self.s3_resource.Object(log_bucket, log_name)
         log_data = obj.get()['Body'].read()
         
         # Decompress gzip content

@@ -8,5 +8,6 @@ execution environments like AWS CodeBuild and AWS Lambda.
 
 from .base import IaCRunnerBase
 from .codebuild import CodeBuildRunner
+from .lambda_ import LambdaRunner, TimeoutError
 
-__all__ = ['IaCRunnerBase', 'CodeBuildRunner']
+__all__ = ['IaCRunnerBase', 'CodeBuildRunner', 'LambdaRunner', 'TimeoutError']
