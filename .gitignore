@@ -6,3 +6,5 @@ rebuild-test-user.sh
 .venv
 .venv*
 venv*
+__pycache__/
+*.pyc
