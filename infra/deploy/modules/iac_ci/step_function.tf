@@ -1,44 +1,3 @@
-terraform {
-  required_version = ">= 1.5"
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = ">= 5.0"
-    }
-  }
-}
-
-resource "aws_iam_role" "stepfunction" {
-  name = "${var.project_name}-stepfunction-role"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Action = "sts:AssumeRole"
-      Effect = "Allow"
-      Principal = {
-        Service = "states.amazonaws.com"
-      }
-    }]
-  })
-
-  tags = var.tags
-}
-
-resource "aws_iam_role_policy" "stepfunction" {
-  name = "${var.project_name}-stepfunction-policy"
-  role = aws_iam_role.stepfunction.id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["lambda:InvokeFunction"]
-      Resource = values(var.lambda_arns)
-    }]
-  })
-}
-
 resource "aws_sfn_state_machine" "iac_ci" {
   name     = var.project_name
   role_arn = aws_iam_role.stepfunction.arn
@@ -48,7 +7,7 @@ resource "aws_sfn_state_machine" "iac_ci" {
     States = {
       ParseCommand = {
         Type     = "Task"
-        Resource = var.lambda_arns["parse-command"]
+        Resource = local.lambda_arns["parse-command"]
         Next     = "RouteAction"
       }
 
@@ -69,7 +28,7 @@ resource "aws_sfn_state_machine" "iac_ci" {
       # --- Destroy confirmation flow ---
       PostDestroyConfirmation = {
         Type     = "Task"
-        Resource = var.lambda_arns["post-confirmation"]
+        Resource = local.lambda_arns["post-confirmation"]
         Next     = "WaitForDestroyConfirmation"
       }
       WaitForDestroyConfirmation = {
@@ -79,7 +38,7 @@ resource "aws_sfn_state_machine" "iac_ci" {
       }
       CheckDestroyConfirmation = {
         Type     = "Task"
-        Resource = var.lambda_arns["check-confirmation"]
+        Resource = local.lambda_arns["check-confirmation"]
         Next     = "DestroyConfirmed"
       }
       DestroyConfirmed = {
@@ -93,7 +52,7 @@ resource "aws_sfn_state_machine" "iac_ci" {
       # --- Apply confirmation flow ---
       PostApplyConfirmation = {
         Type     = "Task"
-        Resource = var.lambda_arns["post-confirmation"]
+        Resource = local.lambda_arns["post-confirmation"]
         Next     = "WaitForApplyConfirmation"
       }
       WaitForApplyConfirmation = {
@@ -103,7 +62,7 @@ resource "aws_sfn_state_machine" "iac_ci" {
       }
       CheckApplyConfirmation = {
         Type     = "Task"
-        Resource = var.lambda_arns["check-confirmation"]
+        Resource = local.lambda_arns["check-confirmation"]
         Next     = "ApplyConfirmed"
       }
       ApplyConfirmed = {
@@ -116,26 +75,26 @@ resource "aws_sfn_state_machine" "iac_ci" {
 
       ConfirmationExpired = {
         Type     = "Task"
-        Resource = var.lambda_arns["confirmation-expired"]
+        Resource = local.lambda_arns["confirmation-expired"]
         Next     = "Done"
       }
 
       # --- Main execution flow ---
       ValidateAndBuild = {
         Type     = "Task"
-        Resource = var.lambda_arns["validate-and-build"]
+        Resource = local.lambda_arns["validate-and-build"]
         Next     = "SubmitToEngine"
       }
 
       SubmitToEngine = {
         Type     = "Task"
-        Resource = var.lambda_arns["submit-to-engine"]
+        Resource = local.lambda_arns["submit-to-engine"]
         Next     = "PollForDone"
       }
 
       PollForDone = {
         Type     = "Task"
-        Resource = var.lambda_arns["poll-done"]
+        Resource = local.lambda_arns["poll-done"]
         Next     = "IsDone"
       }
 
@@ -156,13 +115,13 @@ resource "aws_sfn_state_machine" "iac_ci" {
 
       RenderPR = {
         Type     = "Task"
-        Resource = var.lambda_arns["render-pr"]
+        Resource = local.lambda_arns["render-pr"]
         Next     = "Done"
       }
 
       RenderTimeout = {
         Type     = "Task"
-        Resource = var.lambda_arns["render-timeout"]
+        Resource = local.lambda_arns["render-timeout"]
         Next     = "Done"
       }
 
@@ -176,8 +135,4 @@ resource "aws_sfn_state_machine" "iac_ci" {
   tags = merge(var.tags, {
     Name = var.project_name
   })
-}
-
-output "state_machine_arn" {
-  value = aws_sfn_state_machine.iac_ci.arn
 }

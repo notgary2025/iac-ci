@@ -1,12 +1,7 @@
 variable "project_name" {
-  description = "Project name prefix for resource naming"
+  description = "Project name used for ECR repository name"
   type        = string
   default     = "iac-ci"
-}
-
-variable "lambda_arns" {
-  description = "Map of Lambda function name to ARN"
-  type        = map(string)
 }
 
 variable "tags" {
