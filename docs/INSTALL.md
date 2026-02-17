@@ -12,7 +12,7 @@
 │    1. Fork Repo     │────────▸│  2. GitHub Actions   │────────▸│   3. Your AWS Account   │
 │                     │ create  │                     │ deploys │                         │
 │  Fork iac-ci repo   │ branch, │  workflow_dispatch   │  to     │  S3 state bucket + ECR  │
-│  Add AWS secrets    │ run     │  Terraform + Docker  │  your   │  DynamoDB + 11 Lambdas  │
+│  Add AWS creds      │ run     │  Terraform + Docker  │  your   │  DynamoDB + 11 Lambdas  │
 │  to repo settings   │ workflow│  fully automated     │ account │  Step Function + APIGW  │
 │                     │         │                     │         │                         │
 └─────────────────────┘         └─────────────────────┘         └─────────────────────────┘
@@ -28,9 +28,7 @@
 ## Prerequisites
 
 1. **Fork** the `config0-hub/iac-ci` repository
-2. In your fork, go to **Settings → Secrets and variables → Actions** and add:
-   - `AWS_ACCESS_KEY_ID` — IAM access key with permissions to create the resources below
-   - `AWS_SECRET_ACCESS_KEY` — corresponding secret key
+2. In your fork, go to **Settings → Secrets and variables → Actions** and add your onboarding credentials (see [Credentials for Onboarding](#credentials-for-onboarding) below)
 3. Create a branch for the install:
    ```bash
    git checkout -b <your-username>/install
@@ -43,47 +41,28 @@
 
 File: `.github/workflows/install.yml`
 
-### Setup
-
-| Step | Name | Description |
-|------|------|-------------|
-| 1 | Checkout repository | `actions/checkout@v4` — pulls your fork at the selected branch |
-| 2 | Configure AWS credentials | `aws-actions/configure-aws-credentials@v4` — uses your repo secrets |
-| 3 | Setup Terraform | `hashicorp/setup-terraform@v3` — installs Terraform 1.9.0 |
-
-### Bootstrap
-
-| Step | Name | Description |
-|------|------|-------------|
-| 4 | Determine bucket name | If not provided, auto-generates: `iac-ci-state-{random5}` |
-| 5 | Create S3 state bucket | `terraform apply` in `infra/bootstrap/` — versioning + encryption + public access blocked. **Local state** (ephemeral on runner). |
-
-### ECR
-
-| Step | Name | Description |
-|------|------|-------------|
-| 6 | Generate backend.tf | `scripts/generate_backend.sh` writes S3 backend config pointing to state bucket |
-| 7 | Terraform init (deploy) | Initialize `infra/deploy/` with S3 **remote backend** |
-| 8 | Targeted ECR apply | `terraform apply -target=module.ecr` — creates ECR repository before Docker image can be pushed |
-
-### Docker
-
-| Step | Name | Description |
-|------|------|-------------|
-| 9 | Build + push Docker image | Login to ECR, `docker build` from `docker/Dockerfile`, push with `:$GITHUB_SHA` and `:latest` tags |
-
-### Deploy
-
-| Step | Name | Description |
-|------|------|-------------|
-| 10 | Full terraform apply | Creates all remaining resources: DynamoDB tables, 11 Lambda functions, Step Function, API Gateway, IAM roles |
-
-### Finalize
-
-| Step | Name | Description |
-|------|------|-------------|
-| 11 | Archive terraform code to S3 | Zips `infra/bootstrap/` + `infra/deploy/` (with generated `backend.tf`) and uploads to `s3://<bucket>/archive/` |
-| 12 | Print summary | Outputs: webhook URL, state bucket name, ECR repo URL, next steps (`register_repo.sh`) |
+```mermaid
+flowchart TD
+    subgraph SETUP["Setup"]
+        S1["1. Checkout repo"] --> S2["2. Configure AWS creds"] --> S3["3. Setup Terraform"]
+    end
+    subgraph BOOTSTRAP["Bootstrap"]
+        S4["4. Determine bucket name"] --> S5["5. Create S3 state bucket"]
+    end
+    subgraph ECR["ECR"]
+        S6["6. Generate backend.tf"] --> S7["7. Terraform init"] --> S8["8. Targeted ECR apply"]
+    end
+    subgraph DOCKER["Docker"]
+        S9["9. Build + push image to ECR"]
+    end
+    subgraph DEPLOY["Deploy"]
+        S10["10. Full terraform apply"]
+    end
+    subgraph FINALIZE["Finalize"]
+        S11["11. Archive TF code to S3"] --> S12["12. Print summary"]
+    end
+    SETUP --> BOOTSTRAP --> ECR --> DOCKER --> DEPLOY --> FINALIZE
+```
 
 ---
 
@@ -103,48 +82,19 @@ File: `.github/workflows/install.yml`
 
 All deployed from the same ECR image with different handlers.
 
-| Function | Handler | Description |
-|----------|---------|-------------|
-| `trigger-stepf` | `src.webhook.handler.handler` | Webhook receiver, starts Step Function |
-| `parse-command` | `src.command.handler.handler` | Parse PR comment into action + folders |
-| `post-confirmation` | `src.confirmation.post_handler.handler` | Post apply/destroy confirmation prompt |
-| `check-confirmation` | `src.confirmation.check_handler.handler` | Check if user confirmed |
-| `confirmation-expired` | `src.confirmation.expired_handler.handler` | Update PR comment on expiry |
-| `validate-and-build` | `src.package.handler.handler` | Clone, validate, build payload (512MB) |
-| `build-cost-query` | `src.package.handler.handler` | Build AWS Cost Explorer query |
-| `submit-to-engine` | `src.submit.handler.handler` | POST job payload to engine API |
-| `poll-done` | `src.poll.handler.handler` | Check S3 done endpoint |
-| `render-pr` | `src.render.handler.handler` | Read order_events, format + post PR comment |
-| `render-timeout` | `src.render.timeout_handler.handler` | Post timeout failure comment |
-
----
-
-## Terraform Module Structure
-
-Single root module — no multi-stage sequencing required.
-
-```
-infra/deploy/                        # single root module
-  main.tf                            # provider + module calls
-  variables.tf                       # project_name, image_tag, region
-  outputs.tf                         # webhook_url, ecr_repo_url
-  versions.tf                        # terraform >= 1.5, aws >= 5.0
-  backend.tf                         # generated at deploy time
-
-  modules/ecr/                       # ECR repository
-    main.tf, variables.tf, outputs.tf
-
-  modules/iac_ci/                    # all iac-ci resources
-    main.tf                          # constructed ARN locals
-    dynamodb.tf                      # settings + confirmations
-    lambdas.tf                       # 11 functions (for_each)
-    step_function.tf                 # state machine
-    api_gateway.tf                   # HTTP API
-    iam.tf                           # roles + policies
-    variables.tf, outputs.tf
-```
-
-> **Circular dependency solved:** Lambdas need the Step Function ARN (env var + IAM policy) and the Step Function needs Lambda ARNs (state machine definition + IAM policy). Both are constructed from predictable naming patterns (`arn:aws:states:$region:$account:stateMachine:$name`) so neither Terraform resource depends on the other's attributes. No cycle.
+| Function | Purpose |
+|----------|---------|
+| `trigger-stepf` | Webhook receiver, starts Step Function |
+| `parse-command` | Parse PR comment into action + folders |
+| `post-confirmation` | Post apply/destroy confirmation prompt |
+| `check-confirmation` | Check if user confirmed |
+| `confirmation-expired` | Update PR comment on expiry |
+| `validate-and-build` | Clone, validate, build payload |
+| `build-cost-query` | Build AWS Cost Explorer query |
+| `submit-to-engine` | POST job payload to engine API |
+| `poll-done` | Check S3 done endpoint |
+| `render-pr` | Format + post PR comment |
+| `render-timeout` | Post timeout failure comment |
 
 ---
 
@@ -154,26 +104,17 @@ infra/deploy/                        # single root module
 |-------|----------|---------|-------------|
 | `aws_region` | **yes** | `us-east-1` | AWS region to deploy into |
 | `state_bucket_name` | no | `iac-ci-state-{random5}` | S3 bucket for Terraform state (auto-generated if empty) |
-| `project_name` | no | `iac-ci` | Project name prefix for all resources |
 
-### Secrets
+### Credentials for Onboarding
 
-| Secret | Purpose |
-|--------|---------|
+These are GitHub Actions repository secrets used **only** during the one-time install workflow. They are **not** stored in SSM Parameter Store or Secrets Manager — they exist solely as GitHub repo secrets to give the workflow access to your AWS account during setup.
+
+| Repository Secret | Purpose |
+|-------------------|---------|
 | `AWS_ACCESS_KEY_ID` | IAM access key for deployment |
 | `AWS_SECRET_ACCESS_KEY` | IAM secret key for deployment |
 
----
-
-## S3 State Bucket Layout
-
-```
-s3://iac-ci-state-{xxxxx}/
-  deploy/
-    terraform.tfstate              # all resources
-  archive/
-    iac-ci-{sha}.zip               # terraform code snapshot
-```
+> **Recommended:** After installation completes, disable or deactivate these IAM credentials. They are not needed for day-to-day operation — only for the initial install (and any future re-deploys).
 
 ---
 
