@@ -128,28 +128,58 @@ All Lambda functions use the same ECR image with different `image_config.command
 | watchdog_check | `src.watchdog_check.handler.handler` | 60s | 256MB |
 | worker | `src.worker.handler.handler` | 600s | 1024MB |
 
+```mermaid
+flowchart TD
+    IMG["Single Docker Image<br><b>public.ecr.aws/lambda/python:3.14</b><br><i>all source code included</i>"]
+
+    PW["process_webhook<br><i>300s / 512MB</i>"]
+    OR["orchestrator<br><i>600s / 512MB</i>"]
+    WD["watchdog_check<br><i>60s / 256MB</i>"]
+    WK["worker (Lambda)<br><i>600s / 1024MB</i>"]
+    CB["worker (CodeBuild)<br><i>entrypoint.sh</i>"]
+
+    IMG --> PW
+    IMG --> OR
+    IMG --> WD
+    IMG --> WK
+    IMG --> CB
+
+    style IMG fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style PW fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style OR fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style WD fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style WK fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style CB fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+```
+
 CodeBuild uses the same image with the default `CMD` which runs `entrypoint.sh`.
 
-```
-┌──────────────────────────┐
-│ entrypoint.sh            │
-│  → python -m             │
-│    src.worker.run        │
-├──────────────────────────┤
-│ handler.py               │
-│  def handler():          │
-│    → src.worker.run()    │
-└──────────────────────────┘
-       │
-       ▼
-┌──────────────────────────┐
-│ run.py                   │
-│ 1. fetch exec.zip        │
-│ 2. unpack SOPS           │
-│ 3. run cmds              │
-│ 4. capture logs + status │
-│ 5. callback result.json  │
-└──────────────────────────┘
+```mermaid
+flowchart TD
+    subgraph Entrypoints
+        CB["CodeBuild<br><b>entrypoint.sh</b><br><i>python -m src.worker.run</i>"]
+        LM["Lambda<br><b>handler.py</b><br><i>def handler()</i>"]
+    end
+
+    RUN["run.py"]
+    S1["1. Fetch exec.zip"]
+    S2["2. Unpack SOPS → env vars"]
+    S3["3. Run cmds"]
+    S4["4. Capture logs + status"]
+    S5["5. Callback result.json"]
+
+    CB --> RUN
+    LM --> RUN
+    RUN --> S1 --> S2 --> S3 --> S4 --> S5
+
+    style CB fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style LM fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style RUN fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style S1 fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style S2 fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style S3 fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style S4 fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style S5 fill:#003d2b,stroke:#10b981,color:#e2e8f0
 ```
 
 ---

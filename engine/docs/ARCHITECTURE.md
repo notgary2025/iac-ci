@@ -19,19 +19,53 @@ Commands are resolved before entering this system. For example, an IAC layer tra
 
 ### Trigger Sources
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                     TRIGGER SOURCES                         │
-│   SNS  │  Direct Invoke  │  Step Function  │  Lambda URL    │
-└────────────────────────┬────────────────────────────────────┘
-                         │ cmds[] already resolved
-                         ▼
-                  API Gateway (default)
-                  POST /webhook
-                  GitHub webhook signature verification
+```mermaid
+flowchart LR
+    SNS["SNS"]
+    DI["Direct Invoke"]
+    SFN["Step Function"]
+    URL["Lambda URL"]
+    APIGW["API Gateway<br><i>POST /webhook</i><br>signature verification"]
+    PW["process_webhook<br><i>cmds[] already resolved</i>"]
+
+    SNS --> APIGW
+    DI --> APIGW
+    SFN --> APIGW
+    URL --> APIGW
+    APIGW --> PW
+
+    style SNS fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style DI fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style SFN fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style URL fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style APIGW fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style PW fill:#3d1f00,stroke:#f97316,color:#e2e8f0
 ```
 
 ### Flow
+
+```mermaid
+flowchart TD
+    INPUT["job_parameters_b64<br><i>trace_id, run_id, done_endpt</i>"]
+    S1["Step 1: Generate Flow ID + Validate<br><i>check cmds[], timeout, code source</i>"]
+    S2["Step 2: Repackage Each Order<br><i>fetch code, SSM/secrets, SOPS encrypt</i>"]
+    S3["Step 3: Upload to S3<br><i>exec.zip per order</i>"]
+    S4["Step 4: Insert to DynamoDB<br><i>orders table, status: queued</i>"]
+    S5["Step 5: Init PR Comment<br><i>search tag + order summary</i>"]
+    S6["Step 6: Kick Off Orchestrator<br><i>write init trigger to S3</i>"]
+    RESP["Response<br><i>run_id, trace_id, flow_id, done_endpt</i>"]
+
+    INPUT --> S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> RESP
+
+    style INPUT fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style S1 fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style S2 fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style S3 fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style S4 fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style S5 fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style S6 fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style RESP fill:#003d2b,stroke:#10b981,color:#e2e8f0
+```
 
 ```
 process_job_and_insert_orders()
@@ -155,6 +189,35 @@ Orchestrator extracts run_id from path.
 
 ### Flow
 
+```mermaid
+flowchart TD
+    S3E["S3 Callback Event<br><i>result.json written</i>"]
+    LOCK{"Lock Acquire<br><i>DynamoDB conditional put</i>"}
+    EXIT1(["EXIT<br><i>already handling</i>"])
+    READ["Step 1: Read State<br><i>query orders, check S3 results<br>update status, write events</i>"]
+    EVAL["Step 2: Evaluate Dependencies<br><i>ready / failed / waiting</i>"]
+    DISPATCH["Step 3: Dispatch Ready<br><i>Lambda or CodeBuild<br>start watchdog per order</i>"]
+    CHECK{"All Done?"}
+    FINAL["Step 5: Finalize<br><i>write done endpoint<br>final PR comment</i>"]
+    RELEASE(["Release Lock<br><i>next callback re-triggers</i>"])
+
+    S3E --> LOCK
+    LOCK -- "acquired" --> READ --> EVAL --> DISPATCH --> CHECK
+    LOCK -- "exists" --> EXIT1
+    CHECK -- "yes" --> FINAL
+    CHECK -- "no" --> RELEASE
+
+    style S3E fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style LOCK fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style EXIT1 fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style READ fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style EVAL fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style DISPATCH fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style CHECK fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style FINAL fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style RELEASE fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+```
+
 **Lock Acquisition**
 
 ```
@@ -257,20 +320,29 @@ No IAM role switching. Worker only operates with target account credentials from
 
 Per-order Step Function started at dispatch time.
 
-```
-┌─────────────────────────┐
-│ Check: result.json      │
-│ exists in S3?           │←──┐
-│                         │   │
-│ YES → EXIT              │   │
-│                         │   │
-│ NO  → timeout exceeded? │   │
-│   YES → write           │   │
-│     result.json         │   │
-│     {status: timed_out} │   │
-│     → EXIT              │   │
-│   NO  → Wait 60s ───────┘   │
-└─────────────────────────────┘
+```mermaid
+flowchart TD
+    CHECK["Check: result.json<br>exists in S3?"]
+    EXISTS{"Exists?"}
+    EXIT1(["EXIT<br><i>worker completed</i>"])
+    TIMEOUT{"Timeout<br>exceeded?"}
+    WRITE["Write result.json<br><i>status: timed_out</i>"]
+    EXIT2(["EXIT<br><i>timed out by watchdog</i>"])
+    WAIT["Wait 60s"]
+
+    CHECK --> EXISTS
+    EXISTS -- "yes" --> EXIT1
+    EXISTS -- "no" --> TIMEOUT
+    TIMEOUT -- "yes" --> WRITE --> EXIT2
+    TIMEOUT -- "no" --> WAIT --> CHECK
+
+    style CHECK fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style EXISTS fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style EXIT1 fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style TIMEOUT fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style WRITE fill:#3d0000,stroke:#ef4444,color:#e2e8f0
+    style EXIT2 fill:#3d0000,stroke:#ef4444,color:#e2e8f0
+    style WAIT fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
 ```
 
 Timeout distributed to three places: SOPS env var (worker self-enforces), DynamoDB (record keeping), Step Function (safety net).
@@ -427,6 +499,38 @@ Nothing runs 24/7. No manual cleanup required.
 ---
 
 ## Event-Driven Wave Execution Example
+
+```mermaid
+sequenceDiagram
+    participant IJ as init_job
+    participant S3 as S3 Callbacks
+    participant OR as Orchestrator
+    participant O1 as order-1
+    participant O2 as order-2
+    participant O3 as order-3
+
+    IJ->>S3: write 0000/result.json (init trigger)
+    S3->>OR: S3 event → invoke
+    OR->>O1: dispatch (no deps)
+    OR->>O2: dispatch (no deps)
+    Note over OR: release lock
+
+    O1->>S3: write result.json ✅
+    S3->>OR: S3 event → invoke
+    Note over OR: order-3 deps: O1 ✅, O2 running
+    Note over OR: nothing to dispatch, release lock
+
+    O2->>S3: write result.json ✅
+    S3->>OR: S3 event → invoke
+    Note over OR: order-3 deps: O1 ✅, O2 ✅
+    OR->>O3: dispatch (deps met)
+    Note over OR: release lock
+
+    O3->>S3: write result.json ✅
+    S3->>OR: S3 event → invoke
+    Note over OR: all done → finalize
+    OR->>S3: write done endpoint
+```
 
 ```
 Orders:

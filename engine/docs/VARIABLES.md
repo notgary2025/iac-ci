@@ -2,6 +2,46 @@
 
 Complete reference for `job_parameters_b64` — the base64-encoded payload sent to the `process_webhook` Lambda.
 
+```mermaid
+graph TB
+    JOB["job_parameters_b64"]
+
+    subgraph Global["Global (Job-Level)"]
+        GR["git_repo, pr_number<br>git_token_location<br>username, flow_label"]
+        GT["job_timeout<br>presign_expiry<br>pr_comment_search_tag"]
+    end
+
+    subgraph Orders["Orders Array"]
+        O1["Order 1"]
+        O2["Order 2"]
+        ON["Order N"]
+    end
+
+    subgraph PerOrder["Per-Order Fields"]
+        CMD["cmds[], timeout<br>order_name, queue_id"]
+        CODE["git_folder or s3_location"]
+        CREDS["ssm_paths<br>secret_manager_paths<br>sops_key, env_vars"]
+        DEP["dependencies<br>must_succeed, use_lambda"]
+    end
+
+    JOB --> Global
+    JOB --> Orders
+    O1 --> PerOrder
+    O2 --> PerOrder
+    ON --> PerOrder
+
+    style JOB fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style GR fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style GT fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style O1 fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style O2 fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style ON fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style CMD fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style CODE fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style CREDS fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style DEP fill:#003d2b,stroke:#10b981,color:#e2e8f0
+```
+
 ---
 
 ## Global (Job-Level)
