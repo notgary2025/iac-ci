@@ -1,7 +1,9 @@
 # Repo Structure
 
+All paths are relative to `engine/`.
+
 ```
-iac-ci/
+engine/
 ├── CLAUDE.md
 │
 ├── .github/

@@ -2,7 +2,7 @@
 
 ## System Overview
 
-iac-ci is a generic, event-driven execution system. It receives jobs containing orders, queues them, and executes them via AWS Lambda or CodeBuild with dependency resolution, cross-account credential management, and VCS PR tracking.
+aws-exec-engine is a generic, event-driven execution system. It receives jobs containing orders, queues them, and executes them via AWS Lambda or CodeBuild with dependency resolution, cross-account credential management, and VCS PR tracking.
 
 The system is split into two flows:
 

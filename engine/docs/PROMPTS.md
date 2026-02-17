@@ -1,6 +1,6 @@
 # Build Prompts
 
-Sequential Claude Code prompts for building iac-ci step by step. Run each prompt in a fresh context with CLAUDE.md loaded. Complete and test each step before moving to the next.
+Sequential Claude Code prompts for building aws-exec-engine step by step. Run each prompt in a fresh context with `engine/CLAUDE.md` loaded. Complete and test each step before moving to the next. All paths below are relative to `engine/`.
 
 ---
 

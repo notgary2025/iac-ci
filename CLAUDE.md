@@ -1,106 +1,86 @@
-# CLAUDE.md
+# CLAUDE.md — iac-ci (Project Level)
 
 ## Project Overview
 
-iac-ci is a generic, event-driven continuous delivery system for infrastructure-as-code and arbitrary command execution. It is AWS-native (Lambda, DynamoDB, S3, CodeBuild, Step Functions, API Gateway, ECR) and uses a single Docker image with multiple entrypoints for all Lambda functions and CodeBuild workers.
+This repo contains a major rearchitecture of `iac-ci`. The core is **`aws-exec-engine`**: a generic, event-driven AWS execution system for arbitrary commands. It lives under `engine/` and is intentionally decoupled from IaC concerns — it may move to its own repo in the future.
 
-The system processes jobs containing multiple orders, queues them in DynamoDB, and executes them via Lambda or CodeBuild with full dependency resolution, cross-account credential management via SOPS, and PR comment tracking via VCS webhooks.
+The IaC-specific layer (command resolution, terraform formatting, config parsing) will be built on top of the engine later, as a separate layer in this repo or as a standalone project.
 
-## Architecture
+## Status
 
-Two main flows:
+- **Rewrite in progress.** Design docs are complete. Implementation has not started.
+- `.original/` contains the previous working system — archived for reference.
+- `engine/` is where all new code will be written.
 
-- **Part 1 (init_job):** `process_webhook` Lambda receives job parameters, validates orders, repackages with SOPS-encrypted credentials, uploads to S3, inserts into DynamoDB, posts initial PR comment, and triggers the orchestrator via S3 event.
-- **Part 2 (execute_orders):** `orchestrator` Lambda is triggered by S3 events (callbacks), acquires a per-run_id lock, evaluates dependency graphs, dispatches ready orders in parallel to Lambda or CodeBuild, and finalizes when all orders complete. Workers callback via presigned S3 PUT URLs. A Step Function watchdog per order handles timeout safety.
-
-## Repo Structure
+## Repository Layout
 
 ```
 iac-ci/
-├── src/
-│   ├── common/          # shared libraries (dynamodb, s3, sops, vcs, trace, flow, models)
-│   ├── process_webhook/ # Part 1: init_job Lambda
-│   ├── orchestrator/    # Part 2: execute_orders Lambda
-│   ├── watchdog_check/  # Step Function timeout watchdog Lambda
-│   └── worker/          # dual-purpose: Lambda handler + CodeBuild entrypoint
-├── docker/
-│   └── Dockerfile       # single image, all functions
-├── infra/
-│   ├── 00-bootstrap/    # state bucket (local TF state)
-│   ├── 01-ecr/          # ECR repo
-│   └── 02-deploy/       # all AWS resources
-├── scripts/             # generate backend.tf + terraform.tfvars
-├── tests/
-│   ├── smoke/
-│   ├── unit/
-│   └── integration/
-└── .github/workflows/   # deploy pipeline
+├── CLAUDE.md              # this file (project-level)
+├── engine/                # aws-exec-engine (generic execution system)
+│   ├── CLAUDE.md          # engine-specific dev guide
+│   ├── src/               # all engine source code
+│   ├── docs/              # engine architecture & design docs
+│   ├── docker/
+│   ├── infra/
+│   ├── scripts/
+│   ├── tests/
+│   └── requirements.txt
+├── .original/             # archived previous iac-ci (reference only)
+└── docs/                  # project-level notes (migration plan, etc.)
 ```
 
-## Key Technical Decisions
+## Reference: `.original/`
 
-- **Single Docker image:** Based on `public.ecr.aws/lambda/python:3.14`. All Lambda functions use the same image with different `image_config.command` overrides. CodeBuild uses the default CMD (`entrypoint.sh`).
-- **Cross-account execution:** No IAM role assumption at worker level. Target account credentials are fetched from SSM/Secrets Manager during repackage, encrypted into SOPS bundle, and unpacked as env vars at execution time.
-- **Worker callbacks:** Presigned S3 PUT URLs baked into SOPS bundle. Workers write `result.json` with status + logs. No DynamoDB write permissions needed on worker.
-- **Orchestrator is event-driven:** Triggered by S3 `ObjectCreated` events on `tmp/callbacks/runs/` prefix. No polling, no chained Lambda loops.
-- **Timeout safety:** Per-order Step Function watchdog polls S3 every 60s and writes `timed_out` result.json if worker is unresponsive.
-- **VCS abstraction:** ABC base class in `src/common/vcs/base.py`. GitHub implementation first, designed for Bitbucket/GitLab extension.
+The `.original/` directory contains the previous working iac-ci system. It is **archived for reference only** — do not import from or build on `.original/` directly.
 
-## DynamoDB Tables
+### What to reference it for
 
-- **orders** — PK: `<run_id>:<order_num>`, TTL: 1 day
-- **order_events** — PK: `trace_id`, SK: `order_name:epoch`, GSI PK: `order_name`, GSI SK: `epoch`, TTL: 90 days. Job-level events use `_job` as order_name.
-- **orchestrator_locks** — PK: `lock:<run_id>`, TTL: max_timeout
+**PR Comment CRUD and Search Tag Pattern**
+- `.original/src/iac_ci/common/github_pr.py` — `GitHubRepo` class with full GitHub PR comment API: create, update, delete, find by tag, pagination
+- Search tag format: `iac-ci:::tag::{md5_hash}` appended to the end of comment body for filtering
+- Tag is generated from `md5(b64(repo_name + pr_number))` — see `set_search_tag()` in orders.py
+- Find by tag: fetch all comments, filter by substring match in body
 
-## S3 Buckets
+**Comment Upsert Flow and Cleanup Lifecycle**
+- `.original/src/main_pr.py` — `GitPr` class: `_upsert_comment()`, `_delete_and_add_comment()`, `_exec_successful()`
+- `.original/src/iac_ci/common/orders.py` — `PlatformReporter` class: `clean_all_pr_comments()`, `_wrapper_clean_pr_comments()`, `set_search_tag()`
+- Upsert pattern: find existing comment by search tag → update in place or delete-and-repost
+- Cleanup: multiple tag types (search tag, status tag, error tag, report tag) deleted before posting final summary
+- Status comment ID tracked in run metadata for direct deletion
 
-- **Internal** (1 day lifecycle): `tmp/exec/<run_id>/<order_num>/exec.zip` and `tmp/callbacks/runs/<run_id>/<order_num>/result.json`
-- **Done** (1 day lifecycle, separate bucket): `<run_id>/done`
-- **State** (permanent): TF state files + teardown archive
+**Markdown Formatting Patterns**
+- Emoji status indicators: checkmark, X, warning, colored circles for drift/security
+- Collapsible `<details>` sections for verbose output (plan diffs, security scans, cost analysis)
+- Summary tables for multi-folder/multi-order jobs
+- CI pipeline links appended to comments
 
-## Tracing
+**Webhook Payload Parsing**
+- `.original/src/main_webhook.py`, `.original/src/app_webhook.py` — webhook event handling and action evaluation
 
-- Format: `<trace_id>:<epoch_time>`
-- Same `trace_id` across entire run, new epoch per leg
-- `flow_id`: `<username>:<trace_id>-<flow_label>`
+### What NOT to reference it for
 
-## Build and Deploy
+- Do not import from `.original/` — it uses a different module structure (`iac_ci.*`)
+- Do not copy IaC-specific logic (terraform formatting, tfsec analysis, infracost parsing) into the engine
+- Do not replicate the `PlatformReporter` inheritance hierarchy — the engine uses a simpler architecture
 
-Single GitHub Actions workflow with 6 steps:
-1. Bootstrap state bucket (local TF state)
-2. Create ECR repo (state in bucket)
-3. Build + push Docker image to ECR
-4. Deploy system via Terraform (state in bucket)
-5. Smoke tests
-6. Archive TF code + tfvars to state bucket for teardown
+## Architecture Overview
 
-Inputs: `aws_region` (required), `state_bucket_name` (optional, auto-generated)
+The engine uses a two-part event-driven flow. See `engine/docs/ARCHITECTURE.md` for the full design.
 
-## Code Style
+**Part 1 (init_job):** `process_webhook` Lambda receives job parameters with pre-resolved commands (`cmds[]`), validates orders, repackages with SOPS-encrypted credentials, uploads to S3, inserts into DynamoDB, posts initial PR comment, and triggers the orchestrator via S3 event.
 
-- Python, primary language for all Lambda functions and common libraries
-- Use type hints
-- Use dataclasses or Pydantic for models
-- Keep functions small and testable
-- No CloudWatch logging dependency — capture stdout/stderr directly via subprocess
-- Use `os.system` or `subprocess.Popen` for command execution, no output buffering
-- Tests use pytest with moto for AWS mocking
+**Part 2 (execute_orders):** `orchestrator` Lambda is triggered by S3 `ObjectCreated` events on the callbacks prefix. It acquires a per-run_id lock, evaluates dependency graphs, dispatches ready orders in parallel to Lambda or CodeBuild, and finalizes when all orders complete. Workers callback via presigned S3 PUT URLs. A Step Function watchdog per order handles timeout safety.
 
-## Commands
+Key property: the engine receives **concrete shell commands** — it does not know or care what they do. Command resolution (e.g., `tf_plan:::tofu:1.6` → `tofu init && tofu plan`) is the responsibility of the upstream caller or IaC layer.
 
-```bash
-# Run unit tests
-cd tests && python -m pytest unit/ -v
+## What is NOT in Scope (Yet)
 
-# Run smoke tests (post-deploy)
-bash tests/smoke/test_deploy.sh
+The following IaC-specific concerns are deferred to a future layer that will sit on top of the engine:
 
-# Build Docker image locally
-docker build -f docker/Dockerfile -t iac-ci .
-
-# Generate terraform backend
-bash scripts/generate_backend.sh <bucket_name> <stage> <region>
-
-# Generate terraform.tfvars
-bash scripts/generate_tfvars.sh <ecr_repo_url> <image_tag> <region>
-```
+- **Terraform/Tofu command resolution** — translating directives like `tf_plan:::tofu:1.6` into concrete shell commands
+- **`.iac_ci/config.yaml` folder-based workflow** — per-repo configuration files that define which folders to plan/apply
+- **IaC-specific PR comment formatting** — terraform plan diffs, tfsec security scan results, infracost cost analysis
+- **Per-repo settings table** (`iac-ci-settings`) — DynamoDB table mapping repos to triggers, SSM keys, and build config
+- **Action commands** — `check tf`, `apply tf`, `report all tf` and other PR comment-driven triggers
+- **Multi-folder parallel execution** — orchestrating multiple IaC folders as parallel sub-runs with a summary table
