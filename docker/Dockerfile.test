@@ -1,0 +1,17 @@
+# Dockerfile for running unit tests in a portable container.
+# Uses the same Python 3.14 base as the production Lambda image.
+FROM public.ecr.aws/lambda/python:3.14
+
+# Install test dependencies
+COPY requirements.txt ./
+RUN python3 -m pip install -r requirements.txt --target ${LAMBDA_TASK_ROOT}
+RUN python3 -m pip install pytest
+
+# Copy source and tests
+COPY src/ ${LAMBDA_TASK_ROOT}/src/
+COPY tests/ ${LAMBDA_TASK_ROOT}/tests/
+
+WORKDIR ${LAMBDA_TASK_ROOT}
+
+ENTRYPOINT ["python3", "-m", "pytest"]
+CMD ["tests/", "-v"]

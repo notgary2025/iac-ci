@@ -1,5 +1,7 @@
 .instructions.yaml
 #draft
-__draft__
-.pyc
+#__draft__
+*.pyc
+__pycache__/
 *.swp
+.pytest_cache/
