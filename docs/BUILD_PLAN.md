@@ -327,17 +327,50 @@ parameterized with Lambda ARNs.
 
 ## Build Sequence Summary
 
-| Phase | What | Depends On | Key Output |
-|-------|------|-----------|------------|
-| 1 | Foundation (models + common) | Nothing | Dataclasses, GitHub/DynamoDB/S3 clients |
-| 2 | Config loading | Phase 1 | GlobalConfig, FolderConfig parsers |
-| 3 | Command parsing + validation | Phase 1, 2 | Grammar parser, permission validator |
-| 4 | Webhook handler | Phase 1, 3 | trigger-stepf Lambda |
-| 5 | Command handler | Phase 3, 4 | parse-command Lambda |
-| 6 | Confirmation flow | Phase 1 | 3 confirmation Lambdas |
-| 7 | ValidateAndBuild + resolvers | Phase 1, 2, 3 | validate-and-build Lambda, cmd_resolver |
-| 8 | Submit + Poll + Render | Phase 1, 7 | 4 Lambdas + all formatters |
-| 9 | Infra + Docker + Deploy | Phase 1-8 | Terraform, Dockerfile, scripts |
+```mermaid
+graph LR
+    P1["Phase 1<br><b>Foundation</b><br><i>models + common</i>"]
+    P2["Phase 2<br><b>Config</b><br><i>global + folder</i>"]
+    P3["Phase 3<br><b>Command Parsing</b><br><i>grammar + validation</i>"]
+    P4["Phase 4<br><b>Webhook</b><br><i>trigger-stepf</i>"]
+    P5["Phase 5<br><b>Command Handler</b><br><i>parse-command</i>"]
+    P6["Phase 6<br><b>Confirmation</b><br><i>3 Lambdas</i>"]
+    P7["Phase 7<br><b>ValidateAndBuild</b><br><i>cmd resolver</i>"]
+    P8["Phase 8<br><b>Submit+Poll+Render</b><br><i>4 Lambdas + formatters</i>"]
+    P9["Phase 9<br><b>Infra+Docker</b><br><i>Terraform + deploy</i>"]
+
+    P1 --> P2
+    P1 --> P3
+    P2 --> P3
+    P1 --> P4
+    P3 --> P4
+    P3 --> P5
+    P4 --> P5
+    P1 --> P6
+    P1 --> P7
+    P2 --> P7
+    P3 --> P7
+    P1 --> P8
+    P7 --> P8
+    P1 --> P9
+    P2 --> P9
+    P3 --> P9
+    P4 --> P9
+    P5 --> P9
+    P6 --> P9
+    P7 --> P9
+    P8 --> P9
+
+    style P1 fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style P2 fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style P3 fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style P4 fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style P5 fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style P6 fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style P7 fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style P8 fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style P9 fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+```
 
 Phases 1-3 are pure Python, no AWS dependencies, fully unit-testable.
 Phases 4-8 need mocked AWS (moto) for testing.

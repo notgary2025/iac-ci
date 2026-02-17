@@ -17,48 +17,86 @@ The engine handles everything after submission: execution, orchestration, callba
 
 ## Architecture
 
-```
-GitHub Webhook
-      │
-      ▼
-┌─────────────┐    ┌──────────────┐
-│  API Gateway │───▶│ trigger-stepf│  (validate HMAC, check event type)
-└─────────────┘    └──────┬───────┘
-                          │
-                   ┌──────▼───────┐
-                   │  iac-ci      │
-                   │  Step Function│
-                   └──────┬───────┘
-                          │
-         ┌────────┬───────┼────────┬──────────┬──────────┐
-         ▼        ▼       ▼        ▼          ▼          ▼
-      [plan]  [apply] [destroy] [report]   [drift]   [costs]
-         │        │       │        │          │          │
-         │     confirm  confirm    │          │          │
-         │        │       │        │          │          │
-         ▼        ▼       ▼        ▼          ▼          ▼
-      ┌────────────────────────────────────────────────────┐
-      │           ValidateAndBuildPayload                   │
-      │  shallow clone → read configs → validate folders    │
-      │  → resolve cmds → build job_parameters_b64          │
-      └──────────────────────┬─────────────────────────────┘
-                             │
-                      ┌──────▼───────┐
-                      │SubmitToEngine│  POST job_parameters_b64
-                      └──────┬───────┘
-                             │
-                      ┌──────▼───────┐
-                      │  PollForDone │◄─────┐
-                      └──────┬───────┘      │
-                             │               │
-                       ┌─────▼─────┐         │
-                       │  done?    │──[no]───┘  + Wait 30s
-                       └─────┬─────┘
-                         [yes]│         [timeout] → RenderTimeout
-                             │
-                      ┌──────▼────────┐
-                      │ RenderPR      │  read order_events → format comment
-                      └───────────────┘
+```mermaid
+flowchart TD
+    WH["GitHub Webhook"]
+    APIGW["API Gateway"]
+    TRIGGER["trigger-stepf<br><i>validate HMAC, check event type</i>"]
+    SF["iac-ci Step Function"]
+
+    WH --> APIGW --> TRIGGER --> SF
+
+    subgraph Actions
+        PLAN["plan"]
+        APPLY["apply"]
+        DESTROY["destroy"]
+        REPORT["report"]
+        DRIFT["drift"]
+        COSTS["costs"]
+    end
+
+    SF --> PLAN
+    SF --> APPLY
+    SF --> DESTROY
+    SF --> REPORT
+    SF --> DRIFT
+    SF --> COSTS
+
+    CONFIRM_A["Confirm?"]
+    CONFIRM_D["Confirm?"]
+    APPLY --> CONFIRM_A
+    DESTROY --> CONFIRM_D
+
+    VAB["ValidateAndBuildPayload<br><i>shallow clone → read configs<br>validate folders → resolve cmds<br>build job_parameters_b64</i>"]
+    PLAN --> VAB
+    CONFIRM_A -- "confirmed" --> VAB
+    CONFIRM_D -- "confirmed" --> VAB
+    REPORT --> VAB
+    DRIFT --> VAB
+
+    BCQ["BuildCostQuery"]
+    COSTS --> BCQ
+    BCQ --> SUBMIT
+
+    SUBMIT["SubmitToEngine<br><i>POST job_parameters_b64</i>"]
+    VAB --> SUBMIT
+
+    POLL["PollForDone"]
+    SUBMIT --> POLL
+
+    DONE{"done?"}
+    POLL --> DONE
+    DONE -- "no + Wait 30s" --> POLL
+    DONE -- "yes" --> RENDER
+    DONE -- "timeout" --> TIMEOUT
+
+    RENDER["RenderPR<br><i>read order_events → format comment</i>"]
+    TIMEOUT["RenderTimeout"]
+
+    EXPIRED["ConfirmationExpired"]
+    CONFIRM_A -- "expired" --> EXPIRED
+    CONFIRM_D -- "expired" --> EXPIRED
+
+    style WH fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style APIGW fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style TRIGGER fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style SF fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style PLAN fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style APPLY fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style DESTROY fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style REPORT fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style DRIFT fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style COSTS fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style CONFIRM_A fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style CONFIRM_D fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style VAB fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style BCQ fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style SUBMIT fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style POLL fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style DONE fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style RENDER fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style TIMEOUT fill:#3d0000,stroke:#ef4444,color:#e2e8f0
+    style EXPIRED fill:#3d0000,stroke:#ef4444,color:#e2e8f0
 ```
 
 ## PR Comment Command Grammar
@@ -301,6 +339,66 @@ tf_runtime: "tofu:1.8"         # override global tf_runtime
     }
   }
 }
+```
+
+### State Machine Visual
+
+```mermaid
+flowchart TD
+    PC["ParseCommand"]
+    RA{"RouteAction"}
+    PC --> RA
+
+    RA -- "plan / report<br>drift / pipeline" --> VAB
+    RA -- "apply" --> PAC
+    RA -- "destroy" --> PDC
+    RA -- "costs" --> BCQ
+
+    PAC["PostApplyConfirmation"] --> WAC["Wait<br><i>apply_wait_seconds</i>"]
+    WAC --> CAC["CheckApplyConfirmation"]
+    CAC --> ACD{"Confirmed?"}
+    ACD -- "yes" --> VAB
+    ACD -- "no" --> EXP
+
+    PDC["PostDestroyConfirmation"] --> WDC["Wait<br><i>destroy_wait_seconds</i>"]
+    WDC --> CDC["CheckDestroyConfirmation"]
+    CDC --> DCD{"Confirmed?"}
+    DCD -- "yes" --> VAB
+    DCD -- "no" --> EXP
+
+    EXP["ConfirmationExpired"] --> DONE
+
+    BCQ["BuildCostQuery"] --> SUB
+    VAB["ValidateAndBuild"] --> SUB
+    SUB["SubmitToEngine"] --> POLL
+    POLL["PollForDone"] --> ISD{"IsDone?"}
+    ISD -- "done" --> RPR
+    ISD -- "timed_out" --> RTO
+    ISD -- "not yet" --> WAIT["Wait<br><i>poll_interval</i>"] --> POLL
+    RPR["RenderPR"] --> DONE
+    RTO["RenderTimeout"] --> DONE
+    DONE(["Done"])
+
+    style PC fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style RA fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style PAC fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style WAC fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style CAC fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style ACD fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style PDC fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style WDC fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style CDC fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style DCD fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style EXP fill:#3d0000,stroke:#ef4444,color:#e2e8f0
+    style BCQ fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style VAB fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style SUB fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style POLL fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style ISD fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style WAIT fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style RPR fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style RTO fill:#3d0000,stroke:#ef4444,color:#e2e8f0
+    style DONE fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
 ```
 
 ### Lambda Functions
@@ -621,6 +719,31 @@ then extracts each `git_folder` to build per-order `exec.zip` packages.
 iac-ci never touches S3 for code packaging.
 
 ## Confirmation Flow
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant PR as PR Comments
+    participant SF as Step Function
+    participant DB as DynamoDB
+
+    User->>PR: destroy iac-ci terraform/vpc
+    PR->>SF: trigger-stepf → ParseCommand → RouteAction
+    SF->>DB: Store confirmation (TTL)
+    SF->>PR: Post confirmation prompt + ID
+    SF->>SF: Wait (destroy_wait_seconds)
+    SF->>PR: Search for "confirm destroy abc123"
+
+    alt Confirmed
+        PR-->>SF: Comment found
+        SF->>DB: confirmed = true
+        SF->>SF: → ValidateAndBuild → Submit
+    else Expired
+        PR-->>SF: No comment found
+        SF->>PR: Update comment → "Expired"
+        SF->>DB: Cleanup entry
+    end
+```
 
 ### Step 1: User comments `destroy iac-ci terraform/vpc`
 

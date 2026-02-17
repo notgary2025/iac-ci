@@ -1,13 +1,3 @@
-terraform {
-  required_version = ">= 1.5"
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = ">= 5.0"
-    }
-  }
-}
-
 # iac-ci-settings: per-repo configuration
 resource "aws_dynamodb_table" "settings" {
   name         = "${var.project_name}-settings"

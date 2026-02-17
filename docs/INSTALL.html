@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>iac-ci Installation Architecture</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+  :root {
+    --bg: #0a0e17;
+    --surface: #111827;
+    --border: #1e293b;
+    --accent-orange: #f97316;
+    --accent-blue: #3b82f6;
+    --accent-green: #10b981;
+    --accent-purple: #a855f7;
+    --accent-red: #ef4444;
+    --accent-cyan: #06b6d4;
+    --accent-yellow: #eab308;
+    --text: #e2e8f0;
+    --text-dim: #64748b;
+    --text-bright: #f8fafc;
+  }
+  .iac-install * { margin: 0; padding: 0; box-sizing: border-box; }
+  .iac-install {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    padding: 40px 20px;
+    background-image:
+      radial-gradient(ellipse at 20% 50%, rgba(59,130,246,0.04) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 50%, rgba(249,115,22,0.04) 0%, transparent 50%);
+    border-radius: 12px;
+  }
+  .iac-install .container { max-width: 1200px; margin: 0 auto; }
+  .iac-install h1 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--text-bright);
+    margin-bottom: 6px;
+    letter-spacing: -0.5px;
+  }
+  .iac-install .subtitle {
+    font-size: 0.75rem;
+    color: var(--text-dim);
+    margin-bottom: 40px;
+    letter-spacing: 0.5px;
+  }
+  /* ─── Overview ─── */
+  .iac-install .overview {
+    margin-bottom: 56px;
+    padding-bottom: 48px;
+    border-bottom: 1px solid var(--border);
+  }
+  .iac-install .overview-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-bright);
+    margin-bottom: 4px;
+  }
+  .iac-install .overview-subtitle {
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    margin-bottom: 32px;
+  }
+  .iac-install .simple-flow {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 0;
+    flex-wrap: wrap;
+  }
+  .iac-install .sf-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .iac-install .sf-box {
+    padding: 18px 28px;
+    border-radius: 10px;
+    border: 1.5px solid;
+    text-align: center;
+    min-width: 180px;
+    background: var(--surface);
+  }
+  .iac-install .sf-box.blue { border-color: rgba(59,130,246,0.4); }
+  .iac-install .sf-box.orange { border-color: rgba(249,115,22,0.4); }
+  .iac-install .sf-box.green { border-color: rgba(16,185,129,0.4); }
+  .iac-install .sf-box-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .iac-install .sf-box.blue .sf-box-label { color: var(--accent-blue); }
+  .iac-install .sf-box.orange .sf-box-label { color: var(--accent-orange); }
+  .iac-install .sf-box.green .sf-box-label { color: var(--accent-green); }
+  .iac-install .sf-box-desc {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    line-height: 1.6;
+  }
+  .iac-install .sf-who {
+    font-size: 0.55rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-top: 2px;
+  }
+  .iac-install .sf-who.user-action { background: rgba(59,130,246,0.1); color: var(--accent-blue); }
+  .iac-install .sf-who.auto { background: rgba(249,115,22,0.1); color: var(--accent-orange); }
+  .iac-install .sf-who.result { background: rgba(16,185,129,0.1); color: var(--accent-green); }
+  .iac-install .sf-arrow {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 0 10px;
+    min-width: 90px;
+    align-self: center;
+  }
+  .iac-install .sf-arrow-line {
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+  .iac-install .sf-arrow-line .line {
+    height: 1.5px;
+    width: 44px;
+    background: var(--border);
+  }
+  .iac-install .sf-arrow-line .head {
+    font-size: 0.85rem;
+    color: var(--text-dim);
+    line-height: 1;
+  }
+  .iac-install .sf-arrow-text {
+    font-size: 0.55rem;
+    color: var(--text-dim);
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    text-align: center;
+    line-height: 1.4;
+  }
+  .iac-install .overview-callouts {
+    display: flex;
+    justify-content: center;
+    gap: 32px;
+    margin-top: 28px;
+    flex-wrap: wrap;
+  }
+  .iac-install .callout {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.62rem;
+    color: var(--text-dim);
+  }
+  .iac-install .callout-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .iac-install .callout-dot.blue { background: var(--accent-blue); }
+  .iac-install .callout-dot.orange { background: var(--accent-orange); }
+  .iac-install .callout-dot.green { background: var(--accent-green); }
+  /* ─── Account Boundaries ─── */
+  .iac-install .account {
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    position: relative;
+    background: var(--surface);
+  }
+  .iac-install .account-label {
+    position: absolute;
+    top: -10px;
+    left: 20px;
+    background: var(--bg);
+    padding: 0 12px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+  .iac-install .account.green { border-color: rgba(16,185,129,0.3); }
+  .iac-install .account.green .account-label { color: var(--accent-green); }
+  .iac-install .account.orange { border-color: rgba(249,115,22,0.3); }
+  .iac-install .account.orange .account-label { color: var(--accent-orange); }
+  /* ─── Component boxes ─── */
+  .iac-install .components {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  .iac-install .component {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 18px;
+    background: rgba(255,255,255,0.02);
+    min-width: 140px;
+    position: relative;
+  }
+  .iac-install .component.wide { flex: 1; min-width: 280px; }
+  .iac-install .component-name {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-bright);
+    margin-bottom: 4px;
+  }
+  .iac-install .component-detail {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+  .iac-install .component-icon {
+    font-size: 0.6rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 4px;
+    display: inline-block;
+    margin-bottom: 8px;
+  }
+  .iac-install .icon-s3 { background: rgba(16,185,129,0.15); color: var(--accent-green); }
+  .iac-install .icon-ecr { background: rgba(168,85,247,0.15); color: var(--accent-purple); }
+  .iac-install .icon-dynamo { background: rgba(59,130,246,0.15); color: var(--accent-blue); }
+  .iac-install .icon-lambda { background: rgba(249,115,22,0.15); color: var(--accent-orange); }
+  .iac-install .icon-sfn { background: rgba(6,182,212,0.15); color: var(--accent-cyan); }
+  .iac-install .icon-apigw { background: rgba(239,68,68,0.15); color: var(--accent-red); }
+  .iac-install .icon-iam { background: rgba(234,179,8,0.15); color: var(--accent-yellow); }
+  .iac-install .icon-tf { background: rgba(168,85,247,0.15); color: var(--accent-purple); }
+  /* ─── Flow Steps ─── */
+  .iac-install .flow-section { margin-top: 40px; }
+  .iac-install .flow-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-bright);
+    margin-bottom: 20px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .iac-install .flow-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    position: relative;
+  }
+  .iac-install .flow-step {
+    display: flex;
+    align-items: stretch;
+    gap: 16px;
+    min-height: 56px;
+  }
+  .iac-install .step-line {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 28px;
+    flex-shrink: 0;
+  }
+  .iac-install .step-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    margin-top: 6px;
+  }
+  .iac-install .step-connector {
+    width: 1.5px;
+    flex-grow: 1;
+    min-height: 20px;
+  }
+  .iac-install .step-content {
+    padding-bottom: 20px;
+    flex: 1;
+  }
+  .iac-install .step-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-bright);
+    margin-bottom: 3px;
+  }
+  .iac-install .step-desc {
+    font-size: 0.65rem;
+    color: var(--text-dim);
+    line-height: 1.5;
+  }
+  .iac-install .step-tag {
+    display: inline-block;
+    font-size: 0.55rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 3px;
+    margin-top: 4px;
+  }
+  .iac-install .tag-local { background: rgba(6,182,212,0.15); color: var(--accent-cyan); }
+  .iac-install .tag-remote { background: rgba(16,185,129,0.15); color: var(--accent-green); }
+  .iac-install .tag-docker { background: rgba(249,115,22,0.15); color: var(--accent-orange); }
+  .iac-install .tag-s3 { background: rgba(168,85,247,0.15); color: var(--accent-purple); }
+  .iac-install .flow-blue .step-dot { background: var(--accent-blue); }
+  .iac-install .flow-blue .step-connector { background: rgba(59,130,246,0.2); }
+  .iac-install .flow-cyan .step-dot { background: var(--accent-cyan); }
+  .iac-install .flow-cyan .step-connector { background: rgba(6,182,212,0.2); }
+  .iac-install .flow-purple .step-dot { background: var(--accent-purple); }
+  .iac-install .flow-purple .step-connector { background: rgba(168,85,247,0.2); }
+  .iac-install .flow-orange .step-dot { background: var(--accent-orange); }
+  .iac-install .flow-orange .step-connector { background: rgba(249,115,22,0.2); }
+  .iac-install .flow-green .step-dot { background: var(--accent-green); }
+  .iac-install .flow-green .step-connector { background: rgba(16,185,129,0.2); }
+  /* ─── Phase Dividers ─── */
+  .iac-install .phase-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0 16px 0;
+  }
+  .iac-install .phase-divider .phase-line {
+    height: 1px;
+    flex: 1;
+    background: var(--border);
+  }
+  .iac-install .phase-divider .phase-name {
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    padding: 2px 10px;
+    border-radius: 4px;
+  }
+  .iac-install .phase-name.setup { background: rgba(59,130,246,0.1); color: var(--accent-blue); }
+  .iac-install .phase-name.bootstrap { background: rgba(6,182,212,0.1); color: var(--accent-cyan); }
+  .iac-install .phase-name.ecr { background: rgba(168,85,247,0.1); color: var(--accent-purple); }
+  .iac-install .phase-name.docker { background: rgba(249,115,22,0.1); color: var(--accent-orange); }
+  .iac-install .phase-name.deploy { background: rgba(16,185,129,0.1); color: var(--accent-green); }
+  .iac-install .phase-name.finalize { background: rgba(59,130,246,0.1); color: var(--accent-blue); }
+  /* ─── Diagram Section ─── */
+  .iac-install .diagram {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  /* ─── Two Column Layout ─── */
+  .iac-install .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-top: 40px;
+  }
+  /* ─── Module Structure ─── */
+  .iac-install .module-tree {
+    font-size: 0.68rem;
+    line-height: 1.8;
+    color: var(--text-dim);
+    padding: 16px 20px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(255,255,255,0.01);
+  }
+  .iac-install .module-tree .dir { color: var(--accent-cyan); font-weight: 600; }
+  .iac-install .module-tree .file { color: var(--text); }
+  .iac-install .module-tree .comment { color: var(--text-dim); }
+  /* ─── Inputs Table ─── */
+  .iac-install .inputs-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.68rem;
+  }
+  .iac-install .inputs-table th {
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1.5px solid var(--border);
+    color: var(--text-dim);
+    font-weight: 600;
+    font-size: 0.6rem;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .iac-install .inputs-table td {
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(30,41,59,0.5);
+    color: var(--text);
+  }
+  .iac-install .inputs-table tr:last-child td { border-bottom: none; }
+  .iac-install .required { color: var(--accent-orange); font-weight: 600; font-size: 0.6rem; }
+  .iac-install .optional { color: var(--accent-cyan); font-weight: 600; font-size: 0.6rem; }
+  .iac-install .default-val { color: var(--accent-green); font-family: 'JetBrains Mono', monospace; }
+  /* ─── Teardown ─── */
+  .iac-install .teardown-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .iac-install .teardown-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 16px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(255,255,255,0.01);
+  }
+  .iac-install .teardown-num {
+    color: var(--accent-red);
+    font-weight: 700;
+    font-size: 0.8rem;
+    flex-shrink: 0;
+    width: 20px;
+  }
+  .iac-install .teardown-cmd {
+    font-size: 0.65rem;
+    color: var(--text);
+    line-height: 1.6;
+  }
+  .iac-install .teardown-cmd code {
+    color: var(--accent-cyan);
+    background: rgba(6,182,212,0.08);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 0.62rem;
+  }
+  /* ─── Route Arrow ─── */
+  .iac-install .route-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 8px 0;
+    color: var(--text-dim);
+    font-size: 0.65rem;
+  }
+  .iac-install .route-arrow .arrow-line {
+    height: 1px;
+    width: 40px;
+    background: var(--border);
+  }
+  .iac-install .route-arrow .arrow-text {
+    color: var(--text-dim);
+    font-weight: 600;
+    font-size: 0.6rem;
+    letter-spacing: 1px;
+  }
+  /* ─── Lambda grid ─── */
+  .iac-install .lambda-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .iac-install .lambda-item {
+    font-size: 0.6rem;
+    padding: 6px 10px;
+    border: 1px solid rgba(249,115,22,0.15);
+    border-radius: 4px;
+    background: rgba(249,115,22,0.03);
+    color: var(--text);
+  }
+  .iac-install .lambda-item .fn-name {
+    color: var(--accent-orange);
+    font-weight: 600;
+  }
+  .iac-install .lambda-item .fn-desc {
+    color: var(--text-dim);
+    font-size: 0.55rem;
+    margin-top: 2px;
+  }
+  /* ─── Note Box ─── */
+  .iac-install .note-box {
+    border: 1px dashed rgba(168,85,247,0.3);
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-top: 12px;
+    font-size: 0.62rem;
+    color: var(--text-dim);
+    line-height: 1.6;
+  }
+  .iac-install .note-box .note-label {
+    color: var(--accent-purple);
+    font-weight: 700;
+    font-size: 0.6rem;
+    margin-bottom: 4px;
+    letter-spacing: 0.5px;
+  }
+  /* ─── Responsive ─── */
+  @media (max-width: 768px) {
+    .iac-install .two-col { grid-template-columns: 1fr; }
+    .iac-install .simple-flow { flex-direction: column; align-items: center; }
+    .iac-install .sf-arrow { transform: rotate(90deg); padding: 12px 0; min-width: unset; }
+    .iac-install .lambda-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="iac-install">
+<div class="container">
+
+  <h1>iac-ci › Installation Architecture</h1>
+  <p class="subtitle">GitHub Action workflow_dispatch › Terraform › AWS</p>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- OVERVIEW                                -->
+  <!-- ═══════════════════════════════════════ -->
+  <div class="overview">
+    <div class="overview-title">How to Install</div>
+    <div class="overview-subtitle">Fork the repo, add secrets, run the workflow — infrastructure deploys to your AWS account</div>
+
+    <div class="simple-flow">
+      <!-- Fork -->
+      <div class="sf-node">
+        <div class="sf-box blue">
+          <div class="sf-box-label">1. Fork Repo</div>
+          <div class="sf-box-desc">
+            Fork config0-hub/iac-ci<br>
+            Add AWS_ACCESS_KEY_ID<br>
+            Add AWS_SECRET_ACCESS_KEY<br>
+            as repository secrets
+          </div>
+        </div>
+        <span class="sf-who user-action">You do this</span>
+      </div>
+
+      <!-- Arrow -->
+      <div class="sf-arrow">
+        <div class="sf-arrow-line">
+          <span class="line"></span>
+          <span class="head">▸</span>
+        </div>
+        <div class="sf-arrow-text">
+          Create branch<br>
+          Run workflow
+        </div>
+      </div>
+
+      <!-- GitHub Actions -->
+      <div class="sf-node">
+        <div class="sf-box orange">
+          <div class="sf-box-label">2. GitHub Actions</div>
+          <div class="sf-box-desc">
+            workflow_dispatch trigger<br>
+            Terraform init + apply<br>
+            Docker build + push
+          </div>
+        </div>
+        <span class="sf-who auto">Fully automated</span>
+      </div>
+
+      <!-- Arrow -->
+      <div class="sf-arrow">
+        <div class="sf-arrow-line">
+          <span class="line"></span>
+          <span class="head">▸</span>
+        </div>
+        <div class="sf-arrow-text">
+          Deploys to<br>
+          your account
+        </div>
+      </div>
+
+      <!-- AWS Account -->
+      <div class="sf-node">
+        <div class="sf-box green">
+          <div class="sf-box-label">3. Your AWS Account</div>
+          <div class="sf-box-desc">
+            S3 state bucket + ECR<br>
+            DynamoDB + 11 Lambdas<br>
+            Step Function + API Gateway
+          </div>
+        </div>
+        <span class="sf-who result">Your infrastructure</span>
+      </div>
+    </div>
+
+    <div class="overview-callouts">
+      <div class="callout">
+        <div class="callout-dot blue"></div>
+        Manual trigger only — never runs automatically on push or PR
+      </div>
+      <div class="callout">
+        <div class="callout-dot orange"></div>
+        You control the AWS account, region, and bucket name
+      </div>
+      <div class="callout">
+        <div class="callout-dot green"></div>
+        Terraform state + code archived in S3 for teardown
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- WORKFLOW STEPS                          -->
+  <!-- ═══════════════════════════════════════ -->
+  <div class="flow-section">
+    <div class="flow-title">Workflow Steps — .github/workflows/install.yml</div>
+
+    <div class="flow-steps">
+      <!-- SETUP PHASE -->
+      <div class="phase-divider">
+        <div class="phase-line"></div>
+        <span class="phase-name setup">Setup</span>
+        <div class="phase-line"></div>
+      </div>
+
+      <div class="flow-step flow-blue">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">1 › Checkout repository</div>
+          <div class="step-desc">actions/checkout@v4 — pulls your fork at the selected branch</div>
+        </div>
+      </div>
+
+      <div class="flow-step flow-blue">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">2 › Configure AWS credentials</div>
+          <div class="step-desc">aws-actions/configure-aws-credentials@v4 — uses your repo secrets</div>
+        </div>
+      </div>
+
+      <div class="flow-step flow-blue">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">3 › Setup Terraform</div>
+          <div class="step-desc">hashicorp/setup-terraform@v3 — installs Terraform 1.9.0</div>
+        </div>
+      </div>
+
+      <!-- BOOTSTRAP PHASE -->
+      <div class="phase-divider">
+        <div class="phase-line"></div>
+        <span class="phase-name bootstrap">Bootstrap</span>
+        <div class="phase-line"></div>
+      </div>
+
+      <div class="flow-step flow-cyan">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">4 › Determine bucket name</div>
+          <div class="step-desc">If not provided, auto-generates: <code style="color:var(--accent-cyan); background:rgba(6,182,212,0.08); padding:1px 4px; border-radius:3px; font-size:0.6rem;">iac-ci-state-{random5}</code></div>
+        </div>
+      </div>
+
+      <div class="flow-step flow-cyan">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">5 › Create S3 state bucket</div>
+          <div class="step-desc">terraform apply in infra/bootstrap/ — versioning + encryption + public access blocked. Local state (ephemeral on runner).</div>
+          <span class="step-tag tag-local">LOCAL STATE</span>
+        </div>
+      </div>
+
+      <!-- ECR PHASE -->
+      <div class="phase-divider">
+        <div class="phase-line"></div>
+        <span class="phase-name ecr">ECR</span>
+        <div class="phase-line"></div>
+      </div>
+
+      <div class="flow-step flow-purple">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">6 › Generate backend.tf</div>
+          <div class="step-desc">scripts/generate_backend.sh writes S3 backend config pointing to the state bucket</div>
+        </div>
+      </div>
+
+      <div class="flow-step flow-purple">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">7 › Terraform init (deploy)</div>
+          <div class="step-desc">Initialize infra/deploy/ with S3 remote backend</div>
+          <span class="step-tag tag-remote">REMOTE STATE</span>
+        </div>
+      </div>
+
+      <div class="flow-step flow-purple">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">8 › Targeted ECR apply</div>
+          <div class="step-desc">terraform apply -target=module.ecr — creates ECR repository before Docker image can be pushed</div>
+          <span class="step-tag tag-remote">TARGETED APPLY</span>
+        </div>
+      </div>
+
+      <!-- DOCKER PHASE -->
+      <div class="phase-divider">
+        <div class="phase-line"></div>
+        <span class="phase-name docker">Docker</span>
+        <div class="phase-line"></div>
+      </div>
+
+      <div class="flow-step flow-orange">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">9 › Build + push Docker image</div>
+          <div class="step-desc">Login to ECR, docker build from docker/Dockerfile, push with :$GITHUB_SHA and :latest tags</div>
+          <span class="step-tag tag-docker">ECR IMAGE</span>
+        </div>
+      </div>
+
+      <!-- DEPLOY PHASE -->
+      <div class="phase-divider">
+        <div class="phase-line"></div>
+        <span class="phase-name deploy">Deploy</span>
+        <div class="phase-line"></div>
+      </div>
+
+      <div class="flow-step flow-green">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">10 › Full terraform apply</div>
+          <div class="step-desc">Creates all remaining resources: DynamoDB tables, 11 Lambda functions, Step Function, API Gateway, IAM roles</div>
+          <span class="step-tag tag-remote">FULL APPLY</span>
+        </div>
+      </div>
+
+      <!-- FINALIZE PHASE -->
+      <div class="phase-divider">
+        <div class="phase-line"></div>
+        <span class="phase-name finalize">Finalize</span>
+        <div class="phase-line"></div>
+      </div>
+
+      <div class="flow-step flow-blue">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">11 › Archive terraform code to S3</div>
+          <div class="step-desc">Zips infra/bootstrap/ + infra/deploy/ (with generated backend.tf) and uploads to s3://&lt;bucket&gt;/archive/</div>
+          <span class="step-tag tag-s3">S3 ARCHIVE</span>
+        </div>
+      </div>
+
+      <div class="flow-step flow-blue">
+        <div class="step-line"><div class="step-dot"></div><div class="step-connector"></div></div>
+        <div class="step-content">
+          <div class="step-label">12 › Print summary</div>
+          <div class="step-desc">Outputs: webhook URL, state bucket name, ECR repo URL, next steps (register_repo.sh)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- AWS RESOURCES CREATED                   -->
+  <!-- ═══════════════════════════════════════ -->
+  <div class="flow-section">
+    <div class="flow-title">AWS Resources Created</div>
+
+    <div class="diagram">
+      <div class="account green">
+        <div class="account-label">Your AWS Account</div>
+        <div class="components">
+
+          <div class="component">
+            <span class="component-icon icon-s3">S3</span>
+            <div class="component-name">State Bucket</div>
+            <div class="component-detail">
+              terraform.tfstate<br>
+              Terraform code archive<br>
+              Versioned + AES256 encrypted<br>
+              Public access blocked
+            </div>
+          </div>
+
+          <div class="component">
+            <span class="component-icon icon-ecr">ECR</span>
+            <div class="component-name">Container Registry</div>
+            <div class="component-detail">
+              Lambda Docker image<br>
+              Scan on push enabled<br>
+              Lifecycle: keep 10 images
+            </div>
+          </div>
+
+          <div class="component">
+            <span class="component-icon icon-dynamo">DDB</span>
+            <div class="component-name">Settings Table</div>
+            <div class="component-detail">
+              Per-repo configuration<br>
+              PK: trigger_id<br>
+              PAY_PER_REQUEST
+            </div>
+          </div>
+
+          <div class="component">
+            <span class="component-icon icon-dynamo">DDB</span>
+            <div class="component-name">Confirmations Table</div>
+            <div class="component-detail">
+              Apply/destroy confirmations<br>
+              PK: confirmation_id<br>
+              TTL auto-cleanup
+            </div>
+          </div>
+
+          <div class="component">
+            <span class="component-icon icon-sfn">SFN</span>
+            <div class="component-name">Step Function</div>
+            <div class="component-detail">
+              PR command routing<br>
+              Confirmation flow<br>
+              Poll-for-done loop<br>
+              13 states
+            </div>
+          </div>
+
+          <div class="component">
+            <span class="component-icon icon-apigw">APIGW</span>
+            <div class="component-name">HTTP API</div>
+            <div class="component-detail">
+              POST /webhook/{trigger_id}<br>
+              Routes to trigger-stepf<br>
+              Auto-deploy stage
+            </div>
+          </div>
+
+          <div class="component">
+            <span class="component-icon icon-iam">IAM</span>
+            <div class="component-name">2 IAM Roles</div>
+            <div class="component-detail">
+              iac-ci-lambda-role<br>
+              iac-ci-stepfunction-role<br>
+              Scoped per service
+            </div>
+          </div>
+        </div>
+
+        <!-- Lambda Grid -->
+        <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
+          <span class="component-icon icon-lambda" style="margin-bottom: 12px;">&#955; x11</span>
+          <span style="font-size: 0.75rem; font-weight: 600; color: var(--text-bright); margin-left: 8px;">Lambda Functions</span>
+          <span style="font-size: 0.6rem; color: var(--text-dim); margin-left: 8px;">All from same ECR image, different handlers</span>
+          <div class="lambda-grid">
+            <div class="lambda-item">
+              <div class="fn-name">trigger-stepf</div>
+              <div class="fn-desc">Webhook receiver, starts Step Function</div>
+            </div>
+            <div class="lambda-item">
+              <div class="fn-name">parse-command</div>
+              <div class="fn-desc">Parse PR comment into action</div>
+            </div>
+            <div class="lambda-item">
+              <div class="fn-name">post-confirmation</div>
+              <div class="fn-desc">Post apply/destroy prompt</div>
+            </div>
+            <div class="lambda-item">
+              <div class="fn-name">check-confirmation</div>
+              <div class="fn-desc">Check user confirmed</div>
+            </div>
+            <div class="lambda-item">
+              <div class="fn-name">confirmation-expired</div>
+              <div class="fn-desc">Update PR on expiry</div>
+            </div>
+            <div class="lambda-item">
+              <div class="fn-name">validate-and-build</div>
+              <div class="fn-desc">Clone, validate, build payload (512MB)</div>
+            </div>
+            <div class="lambda-item">
+              <div class="fn-name">build-cost-query</div>
+              <div class="fn-desc">Build Cost Explorer query</div>
+            </div>
+            <div class="lambda-item">
+              <div class="fn-name">submit-to-engine</div>
+              <div class="fn-desc">POST job to engine API</div>
+            </div>
+            <div class="lambda-item">
+              <div class="fn-name">poll-done</div>
+              <div class="fn-desc">Check S3 done endpoint</div>
+            </div>
+            <div class="lambda-item">
+              <div class="fn-name">render-pr</div>
+              <div class="fn-desc">Format + post PR comment</div>
+            </div>
+            <div class="lambda-item">
+              <div class="fn-name">render-timeout</div>
+              <div class="fn-desc">Post timeout failure</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- TERRAFORM MODULE STRUCTURE + INPUTS     -->
+  <!-- ═══════════════════════════════════════ -->
+  <div class="two-col">
+    <div>
+      <div class="flow-title">Terraform Module Structure</div>
+      <div class="module-tree">
+        <span class="dir">infra/deploy/</span> <span class="comment">── single root module</span><br>
+        &nbsp;&nbsp;<span class="file">main.tf</span> <span class="comment">── provider + module calls</span><br>
+        &nbsp;&nbsp;<span class="file">variables.tf</span> <span class="comment">── project_name, image_tag, region</span><br>
+        &nbsp;&nbsp;<span class="file">outputs.tf</span> <span class="comment">── webhook_url, ecr_repo_url</span><br>
+        &nbsp;&nbsp;<span class="file">versions.tf</span> <span class="comment">── terraform &ge; 1.5, aws &ge; 5.0</span><br>
+        &nbsp;&nbsp;<span class="file">backend.tf</span> <span class="comment">── generated at deploy time</span><br>
+        <br>
+        &nbsp;&nbsp;<span class="dir">modules/ecr/</span> <span class="comment">── ECR repository</span><br>
+        &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">main.tf, variables.tf, outputs.tf</span><br>
+        <br>
+        &nbsp;&nbsp;<span class="dir">modules/iac_ci/</span> <span class="comment">── all iac-ci resources</span><br>
+        &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">main.tf</span> <span class="comment">── constructed ARN locals</span><br>
+        &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">dynamodb.tf</span> <span class="comment">── settings + confirmations</span><br>
+        &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">lambdas.tf</span> <span class="comment">── 11 functions (for_each)</span><br>
+        &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">step_function.tf</span> <span class="comment">── state machine</span><br>
+        &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">api_gateway.tf</span> <span class="comment">── HTTP API</span><br>
+        &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">iam.tf</span> <span class="comment">── roles + policies</span><br>
+      </div>
+      <div class="note-box">
+        <div class="note-label">Circular Dependency Solved</div>
+        Lambdas need Step Function ARN. Step Function needs Lambda ARNs.
+        Both are constructed from predictable naming patterns
+        (<code style="color:var(--accent-cyan); font-size:0.58rem;">arn:aws:states:$region:$account:stateMachine:$name</code>)
+        so neither Terraform resource depends on the other's attributes. No cycle.
+      </div>
+    </div>
+
+    <div>
+      <div class="flow-title">Workflow Inputs</div>
+      <table class="inputs-table">
+        <thead>
+          <tr>
+            <th>Input</th>
+            <th>Required</th>
+            <th>Default</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>aws_region</td>
+            <td><span class="required">REQUIRED</span></td>
+            <td><span class="default-val">us-east-1</span></td>
+          </tr>
+          <tr>
+            <td>state_bucket_name</td>
+            <td><span class="optional">optional</span></td>
+            <td><span class="default-val">iac-ci-state-{random5}</span></td>
+          </tr>
+          <tr>
+            <td>project_name</td>
+            <td><span class="optional">optional</span></td>
+            <td><span class="default-val">iac-ci</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div style="margin-top: 24px;">
+        <div class="flow-title">Secrets (Repository Settings)</div>
+        <table class="inputs-table">
+          <thead>
+            <tr>
+              <th>Secret</th>
+              <th>Purpose</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="color: var(--accent-yellow);">AWS_ACCESS_KEY_ID</td>
+              <td>IAM access key for deployment</td>
+            </tr>
+            <tr>
+              <td style="color: var(--accent-yellow);">AWS_SECRET_ACCESS_KEY</td>
+              <td>IAM secret key for deployment</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="margin-top: 24px;">
+        <div class="flow-title">Teardown</div>
+        <div class="teardown-steps">
+          <div class="teardown-step">
+            <div class="teardown-num">1</div>
+            <div class="teardown-cmd">
+              Download archive from S3:<br>
+              <code>aws s3 cp s3://&lt;bucket&gt;/archive/iac-ci-&lt;sha&gt;.zip .</code>
+            </div>
+          </div>
+          <div class="teardown-step">
+            <div class="teardown-num">2</div>
+            <div class="teardown-cmd">
+              Destroy all managed resources:<br>
+              <code>cd infra/deploy && terraform init && terraform destroy</code>
+            </div>
+          </div>
+          <div class="teardown-step">
+            <div class="teardown-num">3</div>
+            <div class="teardown-cmd">
+              Delete state bucket (only unmanaged resource):<br>
+              <code>aws s3 rb s3://&lt;bucket&gt; --force</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════ -->
+  <!-- S3 BUCKET LAYOUT                        -->
+  <!-- ═══════════════════════════════════════ -->
+  <div class="flow-section">
+    <div class="flow-title">S3 State Bucket Layout</div>
+    <div class="module-tree" style="max-width: 500px;">
+      <span class="dir">s3://iac-ci-state-{xxxxx}/</span><br>
+      &nbsp;&nbsp;<span class="dir">deploy/</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">terraform.tfstate</span> <span class="comment">── all resources</span><br>
+      &nbsp;&nbsp;<span class="dir">archive/</span><br>
+      &nbsp;&nbsp;&nbsp;&nbsp;<span class="file">iac-ci-{sha}.zip</span> <span class="comment">── terraform code snapshot</span><br>
+    </div>
+  </div>
+
+</div>
+</div>
+</body>
+</html>

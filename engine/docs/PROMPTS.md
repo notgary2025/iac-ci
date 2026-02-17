@@ -2,6 +2,25 @@
 
 Sequential Claude Code prompts for building aws-exec-engine step by step. Run each prompt in a fresh context with `engine/CLAUDE.md` loaded. Complete and test each step before moving to the next. All paths below are relative to `engine/`.
 
+```mermaid
+flowchart LR
+    P1["Phase 1<br><b>Common Libraries</b><br><i>models, trace, flow<br>dynamodb, s3, sops, vcs</i>"]
+    P2["Phase 2<br><b>Lambda Functions</b><br><i>process_webhook<br>orchestrator, worker<br>watchdog_check</i>"]
+    P3["Phase 3<br><b>Docker</b><br><i>Dockerfile<br>requirements.txt</i>"]
+    P4["Phase 4<br><b>Terraform</b><br><i>00-bootstrap<br>01-ecr, 02-deploy</i>"]
+    P5["Phase 5<br><b>CI/CD</b><br><i>scripts, workflow<br>smoke tests</i>"]
+    P6["Phase 6<br><b>Integration</b><br><i>E2E tests</i>"]
+
+    P1 --> P2 --> P3 --> P4 --> P5 --> P6
+
+    style P1 fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+    style P2 fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style P3 fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style P4 fill:#2d1052,stroke:#a855f7,color:#e2e8f0
+    style P5 fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style P6 fill:#003d2b,stroke:#10b981,color:#e2e8f0
+```
+
 ---
 
 ## Phase 1: Common Libraries

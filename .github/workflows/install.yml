@@ -1,0 +1,203 @@
+name: Install iac-ci
+
+on:
+  workflow_dispatch:
+    inputs:
+      aws_region:
+        description: 'AWS region to deploy into'
+        required: true
+        default: 'us-east-1'
+        type: string
+      state_bucket_name:
+        description: 'S3 bucket for Terraform state (leave empty to auto-generate)'
+        required: false
+        default: ''
+        type: string
+      project_name:
+        description: 'Project name prefix for all resources'
+        required: false
+        default: 'iac-ci'
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TF_VERSION: '1.9.0'
+  TF_INPUT: 'false'
+  TF_IN_AUTOMATION: 'true'
+
+jobs:
+  install:
+    name: Deploy iac-ci infrastructure
+    runs-on: ubuntu-latest
+    steps:
+      # ---------------------------------------------------------------
+      # 1. Checkout
+      # ---------------------------------------------------------------
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ---------------------------------------------------------------
+      # 2. Configure AWS credentials
+      # ---------------------------------------------------------------
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ inputs.aws_region }}
+
+      # ---------------------------------------------------------------
+      # 3. Setup Terraform
+      # ---------------------------------------------------------------
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      # ---------------------------------------------------------------
+      # 4. Determine state bucket name
+      # ---------------------------------------------------------------
+      - name: Determine state bucket name
+        id: bucket
+        run: |
+          BUCKET="${{ inputs.state_bucket_name }}"
+          if [ -z "$BUCKET" ]; then
+            RANDOM_SUFFIX=$(cat /dev/urandom | tr -dc 'a-z0-9' | head -c 5)
+            BUCKET="${{ inputs.project_name }}-state-${RANDOM_SUFFIX}"
+            echo "Auto-generated bucket name: ${BUCKET}"
+          fi
+          echo "name=${BUCKET}" >> "$GITHUB_OUTPUT"
+
+      # ---------------------------------------------------------------
+      # 5. Bootstrap state bucket
+      # ---------------------------------------------------------------
+      - name: Terraform init (bootstrap)
+        working-directory: infra/bootstrap
+        run: terraform init
+
+      - name: Terraform apply (bootstrap state bucket)
+        working-directory: infra/bootstrap
+        run: |
+          terraform apply -auto-approve \
+            -var="state_bucket_name=${{ steps.bucket.outputs.name }}" \
+            -var="aws_region=${{ inputs.aws_region }}"
+
+      # ---------------------------------------------------------------
+      # 6. Generate backend config for deploy stage
+      # ---------------------------------------------------------------
+      - name: Generate backend.tf
+        run: |
+          ./scripts/generate_backend.sh \
+            "${{ steps.bucket.outputs.name }}" \
+            "deploy" \
+            "${{ inputs.aws_region }}" \
+            "infra/deploy"
+
+      # ---------------------------------------------------------------
+      # 7. Terraform init (deploy)
+      # ---------------------------------------------------------------
+      - name: Terraform init (deploy)
+        working-directory: infra/deploy
+        run: terraform init
+
+      # ---------------------------------------------------------------
+      # 8. Create ECR repository (targeted apply)
+      # ---------------------------------------------------------------
+      - name: Terraform apply (ECR only)
+        id: ecr
+        working-directory: infra/deploy
+        run: |
+          terraform apply -auto-approve \
+            -target=module.ecr \
+            -var="image_tag=${{ github.sha }}" \
+            -var="aws_region=${{ inputs.aws_region }}" \
+            -var="project_name=${{ inputs.project_name }}"
+
+          ECR_REPO_URL=$(terraform output -raw ecr_repo_url)
+          echo "repo_url=${ECR_REPO_URL}" >> "$GITHUB_OUTPUT"
+
+      # ---------------------------------------------------------------
+      # 9. Build and push Docker image
+      # ---------------------------------------------------------------
+      - name: Login to ECR
+        run: |
+          aws ecr get-login-password --region ${{ inputs.aws_region }} \
+            | docker login --username AWS --password-stdin "${{ steps.ecr.outputs.repo_url }}"
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -f docker/Dockerfile \
+            -t "${{ steps.ecr.outputs.repo_url }}:${{ github.sha }}" \
+            -t "${{ steps.ecr.outputs.repo_url }}:latest" \
+            .
+
+      - name: Push Docker image
+        run: |
+          docker push "${{ steps.ecr.outputs.repo_url }}:${{ github.sha }}"
+          docker push "${{ steps.ecr.outputs.repo_url }}:latest"
+
+      # ---------------------------------------------------------------
+      # 10. Full terraform apply
+      # ---------------------------------------------------------------
+      - name: Terraform apply (all resources)
+        working-directory: infra/deploy
+        run: |
+          terraform apply -auto-approve \
+            -var="image_tag=${{ github.sha }}" \
+            -var="aws_region=${{ inputs.aws_region }}" \
+            -var="project_name=${{ inputs.project_name }}"
+
+      # ---------------------------------------------------------------
+      # 11. Capture outputs
+      # ---------------------------------------------------------------
+      - name: Capture Terraform outputs
+        id: outputs
+        working-directory: infra/deploy
+        run: |
+          echo "webhook_url=$(terraform output -raw webhook_url)" >> "$GITHUB_OUTPUT"
+          echo "settings_table=$(terraform output -raw settings_table_name)" >> "$GITHUB_OUTPUT"
+
+      # ---------------------------------------------------------------
+      # 12. Upload terraform archive to S3
+      # ---------------------------------------------------------------
+      - name: Archive terraform code to S3
+        run: |
+          ARCHIVE="iac-ci-${GITHUB_SHA:0:7}.zip"
+          cd infra
+          zip -r "/tmp/${ARCHIVE}" bootstrap/ deploy/
+          aws s3 cp "/tmp/${ARCHIVE}" \
+            "s3://${{ steps.bucket.outputs.name }}/archive/${ARCHIVE}"
+          echo "Uploaded terraform archive to s3://${{ steps.bucket.outputs.name }}/archive/${ARCHIVE}"
+
+      # ---------------------------------------------------------------
+      # 13. Print summary
+      # ---------------------------------------------------------------
+      - name: Installation summary
+        run: |
+          echo "============================================"
+          echo "  iac-ci installation complete"
+          echo "============================================"
+          echo ""
+          echo "State bucket:     ${{ steps.bucket.outputs.name }}"
+          echo "Webhook URL:      ${{ steps.outputs.outputs.webhook_url }}"
+          echo "Settings table:   ${{ steps.outputs.outputs.settings_table }}"
+          echo "ECR repository:   ${{ steps.ecr.outputs.repo_url }}"
+          echo "Image tag:        ${{ github.sha }}"
+          echo ""
+          echo "Terraform archive: s3://${{ steps.bucket.outputs.name }}/archive/iac-ci-${GITHUB_SHA:0:7}.zip"
+          echo ""
+          echo "--- Next steps ---"
+          echo "Register a repository:"
+          echo "  ./scripts/register_repo.sh \\"
+          echo "    --trigger-id <unique-id> \\"
+          echo "    --repo-name <org/repo> \\"
+          echo "    --git-url <https://github.com/org/repo.git> \\"
+          echo "    --secret <webhook-hmac-secret> \\"
+          echo "    --github-token-ssm </iac-ci/github-token> \\"
+          echo "    --engine-api-url <engine-api-url> \\"
+          echo "    --engine-secret <engine-secret> \\"
+          echo "    --region ${{ inputs.aws_region }}"

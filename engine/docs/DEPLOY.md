@@ -4,6 +4,25 @@
 
 Single workflow (`deploy.yml`) handles the entire deploy pipeline in 6 steps.
 
+```mermaid
+flowchart LR
+    S1["Step 1<br><b>Bootstrap</b><br><i>S3 state bucket</i>"]
+    S2["Step 2<br><b>ECR</b><br><i>container registry</i>"]
+    S3["Step 3<br><b>Build+Push</b><br><i>Docker image</i>"]
+    S4["Step 4<br><b>Deploy</b><br><i>all resources</i>"]
+    S5["Step 5<br><b>Smoke Tests</b><br><i>verify deploy</i>"]
+    S6["Step 6<br><b>Archive</b><br><i>teardown zip</i>"]
+
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6
+
+    style S1 fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style S2 fill:#0a3544,stroke:#06b6d4,color:#e2e8f0
+    style S3 fill:#3d1f00,stroke:#f97316,color:#e2e8f0
+    style S4 fill:#003d2b,stroke:#10b981,color:#e2e8f0
+    style S5 fill:#3d2b00,stroke:#eab308,color:#e2e8f0
+    style S6 fill:#1e3a5f,stroke:#3b82f6,color:#e2e8f0
+```
+
 ### Inputs
 
 ```
