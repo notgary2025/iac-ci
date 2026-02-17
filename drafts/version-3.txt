@@ -2,69 +2,76 @@
 # INTRO
 ################################
 
-i want to vet out a rewrite and rearchitecture of iac-ci or continous delivery for infrastructure as code. 
+i want to vet out a rewrite and rearchitecture of iac-ci or continous delivery for infrastructure as code. but in general, we will start with
+very generic worker.  don't worry about this worker yet since i have already started on this.  but essentially, we will take a layered approach so things can plug
+into the system or the system can be triggered in a variety of ways.
 
-there is an event/trigger
- - an api call, or direct invocation through a lambda function
+we will use api gateway and a variety of lambda functions that can be invoked with:
 
-the entry point to platform is lambda function
-but there will a single job with many orders or tasks.
+sns
+direct invocation
+step funcurl
+lambda url
+
+these lambda functions will share common libaries and will be written primarily in python but some may be converted to golang.
+
+also notable each job will have many orders
+the orders will be  queued up and managed through dynamodb.
+we will query by a composite key.
+ - <run_id>:<other parameter>
+ - run_id is unique id for each "run"
+
 
 ################################
-# GENERAL
+common python functions:
 ################################
 
- every function should accept a src_trace_id and create a trace_id
-
- at the beginning
-   - generate trace_id
-   - write event in dynamodb table "iac-ci-events" <run_id>:<trace_id>-begun trace_id=<trace_id> src_trade_id=<src_trade_id> inserted_at=<epoch_time> func_name=<func_name>
- at the end of function
-   - write event in dynamodb table "iac-ci-events" <run_id>:<trace_id>-end trace_id=<trace_id> src_trade_id=<src_trade_id> inserted_at=<epoch_time> func_name=<func_name>
+- VcsPrHelper
+  this will be in charge of creating, updating, and delete pr comments
 
 ################################
-# ENTRY POINT:
+# Lambda Function - ProcessWebhook
 ################################
 
 process_and_insert_job(job_parameters_b64)
-    a job will contain a few orders but not a massive amount.
-      job_parameters_b64
-      - global git repo
-        - pr - the pr identifier
-        - github_search_tag - this string will be used to search all comments for this event if not provided, it will generate randone one
-        - git repo/url
-        - location of git token either aws:::ssm:<path> or aws:::secretd:<path to secrets manager>
-    
-    an order will contain:
-      required:
-         - order parameters
-             - cmds to execute as a list (optional b/c of iac_ci_cmds)
+    BASE CLASS
+        a job will contain a few orders but not a massive amount.
+          job_parameters_b64
+          - global git repo
+            - an issue and repo where the issue is
+            OR
+            - pr and repo of the pr
+          - an order will contain:
+            - required:
+              - order parameters
+                 - cmds to execute as a list (optional b/c of iac_ci_cmds)
+             - timeout for each order
+             - git repo and folder OR s3 location of zip file to execute (defaults to repo of the pr or issue)
+             - location of git token either aws:::ssm:<path> or aws:::secretd:<path to secrets manager> to clone and post pr comments
+          optional:
              - env_vars to include in the execution
-         - timeout for each order
-         - git folder
-         - s3 location of unencrypted zip file.  if not provided, use the git folder location
-         - sops
+             - ssms or secret managers paths
+             OR
+             - sops needed during execution
+             - pr_comment_search_tag - this string will be used to search all comments for this event if not provided, it will generate randone one
+             - use_lambda (faster but risk of timing out)
+             - queue_id - auto generate if not provided
+             - dependencies (on other queue_ids)
+
+    IAC to inherit BASE CLASS
+        optional:
          - iac_ci_cmds: choice [ tf_plan:::<tofu/terraform>:<version>, tf_apply:::<tofu/terraform>:<version>, tf_destroy:::<tofu/terraform>:<version>, tf_drift:::<tofu/terraform>:<version> ]
-      optional:
-         - use_lambda (faster but risk of timing out)
-         - ssm paths
-         - secrets paths
-         - git repo
-            - git repo/url
-            - location of git token either aws:::ssm:<path> or aws:::secretd:<path to secrets manager>
-         - queue_id - auto generate if not provided
-         - dependencies (on other queue_ids)
-         - copy_to_git
-         - copy_secrets
+         - copy_iac_ci_git_repo?
 
 insert_orders(job_parameters_b64,src_trace_id):
   - unpackage job_parameters
   - do initial check all the jobs have an s3 location or a way to get access code in repo:  token, git repo, and folder location.  those three
-  - each job do repackage_job, if any job fails, then the error out
-  - if each repackage succeeds
+  - for each order do repackage_order if necessary if they have env_vars and secrets/ssm that must be bundled into a json and encrypted with sops.  if a sops key is not provided, we auto generate a temporary one.
+  , if any order failes to meet this condition, we error out
+
+  for each job, we
     - we upload to s3 and
     - insert into dynamodb:
-
       <run_id>:<job_num>:
       <trigger_id>, ==> src_trace_id
       <trace_id>,
@@ -80,23 +87,26 @@ insert_orders(job_parameters_b64,src_trace_id):
       last_update (epoch_time)
       timeout (job)
       must_succeed (true by default)
+      execution_url (if avaialbe.  e.g. codebuild url)
+      step_function_url (if avaialbe.  e.g. if using step function )
 
-upload_to_s3(<figure out arguments>,,src_trace_id,copy_secrets=None)
-  - upload a copy of s3
-  if copy_secrets:
-     - write a copy to github location but remove sops encrypted secrets if copy_secrets is not True
+FUNCTIONS:
+   upload_to_s3(<figure out arguments>,src_trace_id,copy_secrets=None)
+     - upload a copy of s3
+     if copy_secrets:
+        - write a copy to github location but remove sops encrypted secrets if copy_secrets is not True
 
-repackage_job(<figure out arguments>,src_trace_id)
-  - get code from s3 or folder
-  - get ssm and secrets manager and combined with env_vars and encrypt with sops.  (we include env vars b/c sops will naturally drop as env vars everything needed to run)
-  - write a copy of env_vars in env_vars.env
-  - write a list of ssm and secrets manager keys in secrets.src
-  - zip up new tar ball
+   repackage_job(<figure out arguments>,src_trace_id)
+     - get code from s3 or folder
+     - get ssm and secrets manager and combined with env_vars and encrypt with sops.  (we include env vars b/c sops will naturally drop as env vars everything needed to run)
+     - write a copy of env_vars in env_vars.env
+     - write a list of ssm and secrets manager keys in secrets.src
+     - zip up new tar ball
 
-init_pr_commend(<figure out arguments>,src_trace_id)
-  - write a summary of jobs in dynamodb queue to new pr comment
-    write #search_tag #run_id: <run_id>
-    return search_tag
+   init_pr_commend_from_issue(<figure out arguments>,src_trace_id)
+     - write a summary of jobs in dynamodb queue to new pr comment
+       write #search_tag #run_id: <run_id>
+       return search_tag
 
 process_job_and_insert_orders(job_parameters_b64,src_trace_id,run_id=None,done_endpt=None)
   inputs: 
@@ -109,14 +119,21 @@ process_job_and_insert_orders(job_parameters_b64,src_trace_id,run_id=None,done_e
     - repackage_job(<figure out arguments>)
     - upload_to_s3(<figure out arguments>,copy_secrets=None)
     - insert_orders(job_parameters_b64):
-    ==> kick off
+    ==> kick off schedule to parse queue and trigger execution of jobs in the queue (another flow)
   return: 
     - http: 200/400 
     - run_id
     - done_endpt
     - pr_search_tag ==> search_tag
     - init_pr_commend
-  
+
+
+
+
+
+
+
+
 ---------------------------------------------------------------------------------------------------
 - RUNNING:
 ---------------------------------------------------------------------------------------------------
@@ -610,3 +627,26 @@ run_lambda(run_id,job_num,src_trace_id,s3_location=<s3_location>) [step_func]
 
           
  
+
+there is an event/trigger
+ - an api call, or direct invocation through a lambda function
+
+the entry point to platform is lambda function
+but there will a single job with many orders or tasks.
+
+################################
+# GENERAL
+################################
+
+ every function should accept a src_trace_id and create a trace_id
+
+ at the beginning
+   - generate trace_id
+   - write event in dynamodb table "iac-ci-events" <run_id>:<trace_id>-begun trace_id=<trace_id> src_trade_id=<src_trade_id> inserted_at=<epoch_time> func_name=<func_name>
+ at the end of function
+   - write event in dynamodb table "iac-ci-events" <run_id>:<trace_id>-end trace_id=<trace_id> src_trade_id=<src_trade_id> inserted_at=<epoch_time> func_name=<func_name>
+
+################################
+# ENTRY POINT:
+################################
+
