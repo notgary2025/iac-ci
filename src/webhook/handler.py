@@ -1,10 +1,12 @@
 """Lambda handler: iac-ci-trigger-stepf
 
-Receives API Gateway event, validates HMAC, parses webhook, starts Step Function.
+Receives webhook events from API Gateway, SNS, or direct invocation,
+validates the payload, parses the webhook, and starts a Step Function.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 from typing import Any
@@ -13,9 +15,11 @@ import boto3
 
 from src.common.logging import get_logger
 from src.common.dynamo import get_repo_settings
-from src.common.serialization import json_b64_encode
 from src.webhook.validate import verify_signature
-from src.webhook.parse_event import parse_github_event
+from src.webhook.parse_event import (
+    extract_normalized_event,
+    parse_github_event,
+)
 
 logger = get_logger(__name__)
 
@@ -23,49 +27,55 @@ STEP_FUNCTION_ARN = os.environ.get("STEP_FUNCTION_ARN", "")
 
 
 def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    """Lambda entrypoint for API Gateway webhook."""
-    # Extract path parameter (trigger_id)
-    trigger_id = event.get("pathParameters", {}).get("trigger_id", "")
-    if not trigger_id:
+    """Lambda entrypoint — handles API Gateway, SNS, and direct invocation."""
+    norm = extract_normalized_event(event)
+
+    logger.info("Event received", extra={
+        "source": norm.source,
+        "trigger_id": norm.trigger_id,
+    })
+
+    if not norm.trigger_id:
         return _response(400, {"error": "Missing trigger_id"})
 
-    # Get raw body and headers
-    body = event.get("body", "")
-    is_base64 = event.get("isBase64Encoded", False)
-    if is_base64:
-        import base64
-        body_bytes = base64.b64decode(body)
+    # --- Decode body bytes ------------------------------------------------
+    body_raw = norm.body
+    if norm.is_base64:
+        body_bytes = base64.b64decode(body_raw)
     else:
-        body_bytes = body.encode("utf-8") if isinstance(body, str) else body
+        body_bytes = (
+            body_raw.encode("utf-8") if isinstance(body_raw, str) else body_raw
+        )
 
-    headers = {k.lower(): v for k, v in event.get("headers", {}).items()}
-
-    # Load repo settings
+    # --- Load repo settings -----------------------------------------------
     try:
-        settings = get_repo_settings(trigger_id)
+        settings = get_repo_settings(norm.trigger_id)
     except ValueError:
-        logger.warning("Unknown trigger_id", extra={"trigger_id": trigger_id})
+        logger.warning("Unknown trigger_id", extra={"trigger_id": norm.trigger_id})
         return _response(404, {"error": "Unknown trigger_id"})
 
-    # Validate HMAC signature
-    signature = headers.get("x-hub-signature-256", "")
-    if not verify_signature(body_bytes, signature, settings.secret):
-        logger.warning("Invalid HMAC signature", extra={"trigger_id": trigger_id})
-        return _response(401, {"error": "Invalid signature"})
+    # --- Validate HMAC (API Gateway only) ---------------------------------
+    if norm.source == "api_gateway":
+        signature = norm.headers.get("x-hub-signature-256", "")
+        if not verify_signature(body_bytes, signature, settings.secret):
+            logger.warning("Invalid HMAC signature", extra={
+                "trigger_id": norm.trigger_id,
+            })
+            return _response(401, {"error": "Invalid signature"})
 
-    # Parse the webhook event
-    event_type = headers.get("x-github-event", "")
+    # --- Parse the webhook event ------------------------------------------
+    event_type = norm.headers.get("x-github-event", "")
     payload = json.loads(body_bytes)
 
-    webhook_info = parse_github_event(event_type, payload, trigger_id)
+    webhook_info = parse_github_event(event_type, payload, norm.trigger_id)
     if not webhook_info:
         logger.info("Non-actionable event", extra={
-            "trigger_id": trigger_id,
+            "trigger_id": norm.trigger_id,
             "event_type": event_type,
         })
         return _response(200, {"message": "Event ignored"})
 
-    # Start the Step Function
+    # --- Start the Step Function ------------------------------------------
     sfn_input = {
         "webhook_info": {
             "event_type": webhook_info.event_type,
@@ -97,7 +107,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     )
 
     logger.info("Step Function started", extra={
-        "trigger_id": trigger_id,
+        "trigger_id": norm.trigger_id,
         "repo": webhook_info.repo_name,
         "action": webhook_info.event_type,
     })

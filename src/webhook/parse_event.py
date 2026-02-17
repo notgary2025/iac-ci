@@ -1,10 +1,96 @@
-"""Normalize GitHub webhook payloads into WebhookInfo."""
+"""Normalize GitHub webhook payloads into WebhookInfo.
+
+Also provides event-source detection for multi-source Lambda invocation
+(API Gateway, SNS, direct invocation).
+"""
 
 from __future__ import annotations
 
+import json
+from dataclasses import dataclass
 from typing import Any, Optional
 
 from src.common.models import WebhookInfo
+
+
+# ---------------------------------------------------------------------------
+# Event source detection
+# ---------------------------------------------------------------------------
+
+@dataclass
+class NormalizedEvent:
+    """Result of event source detection and unwrapping."""
+
+    source: str  # "api_gateway", "sns", or "direct"
+    body: str | bytes  # raw body (string or bytes)
+    headers: dict[str, str]  # HTTP headers (lowercased keys)
+    trigger_id: str  # extracted from path or payload
+    is_base64: bool = False
+
+
+def detect_event_source(event: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    """Detect the Lambda invocation source and return (source, payload).
+
+    Returns:
+        ("api_gateway", event)  — API Gateway proxy event
+        ("sns", message_dict)   — unwrapped SNS message
+        ("direct", event)       — direct Lambda invocation
+    """
+    if "Records" in event:
+        records = event["Records"]
+        if records and "Sns" in records[0]:
+            message = records[0]["Sns"]["Message"]
+            if isinstance(message, str):
+                message = json.loads(message)
+            return "sns", message
+
+    if "httpMethod" in event or "requestContext" in event:
+        return "api_gateway", event
+
+    return "direct", event
+
+
+def extract_normalized_event(event: dict[str, Any]) -> NormalizedEvent:
+    """Extract a NormalizedEvent from any supported Lambda event source.
+
+    API Gateway:
+        body from event["body"], headers from event["headers"],
+        trigger_id from pathParameters.
+
+    SNS / Direct:
+        Unwrapped payload must contain "body", "headers", and "trigger_id"
+        at the top level — i.e. the same shape as an API Gateway event or
+        a dict with those keys explicitly set.
+    """
+    source, payload = detect_event_source(event)
+
+    if source == "api_gateway":
+        trigger_id = (payload.get("pathParameters") or {}).get("trigger_id", "")
+        raw_headers = payload.get("headers") or {}
+        body = payload.get("body", "")
+        is_base64 = payload.get("isBase64Encoded", False)
+    else:
+        # SNS and direct invocation: payload is the unwrapped message.
+        # Support two shapes:
+        #   1. API-Gateway-like: has "body", "headers", "pathParameters"
+        #   2. Explicit: has "body", "headers", "trigger_id" at top level
+        trigger_id = (
+            payload.get("trigger_id")
+            or (payload.get("pathParameters") or {}).get("trigger_id", "")
+        )
+        raw_headers = payload.get("headers") or {}
+        body = payload.get("body", "")
+        is_base64 = payload.get("isBase64Encoded", False)
+
+    headers = {k.lower(): v for k, v in raw_headers.items()}
+
+    return NormalizedEvent(
+        source=source,
+        body=body,
+        headers=headers,
+        trigger_id=trigger_id,
+        is_base64=is_base64,
+    )
 
 # Actions that indicate an actionable PR comment
 ACTIONABLE_COMMENT_ACTIONS = {"created"}
