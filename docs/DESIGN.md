@@ -38,9 +38,9 @@ GitHub Webhook
          │        │       │        │          │          │
          ▼        ▼       ▼        ▼          ▼          ▼
       ┌────────────────────────────────────────────────────┐
-      │            CloneAndPackage                          │
-      │  clone repo → validate folders → resolve cmds      │
-      │  → zip per folder → upload S3 → build payload      │
+      │           ValidateAndBuildPayload                   │
+      │  shallow clone → read configs → validate folders    │
+      │  → resolve cmds → build job_parameters_b64          │
       └──────────────────────┬─────────────────────────────┘
                              │
                       ┌──────▼───────┐
@@ -186,11 +186,11 @@ tf_runtime: "tofu:1.8"         # override global tf_runtime
       "Choices": [
         {"Variable": "$.action", "StringEquals": "destroy", "Next": "PostDestroyConfirmation"},
         {"Variable": "$.action", "StringEquals": "apply",   "Next": "PostApplyConfirmation"},
-        {"Variable": "$.action", "StringEquals": "plan",    "Next": "CloneAndPackage"},
-        {"Variable": "$.action", "StringEquals": "report",  "Next": "CloneAndPackage"},
-        {"Variable": "$.action", "StringEquals": "drift",   "Next": "CloneAndPackage"},
+        {"Variable": "$.action", "StringEquals": "plan",    "Next": "ValidateAndBuild"},
+        {"Variable": "$.action", "StringEquals": "report",  "Next": "ValidateAndBuild"},
+        {"Variable": "$.action", "StringEquals": "drift",   "Next": "ValidateAndBuild"},
         {"Variable": "$.action", "StringEquals": "costs",   "Next": "BuildCostQuery"},
-        {"Variable": "$.action", "StringEquals": "pipeline", "Next": "CloneAndPackage"}
+        {"Variable": "$.action", "StringEquals": "pipeline", "Next": "ValidateAndBuild"}
       ],
       "Default": "Done"
     },
@@ -213,7 +213,7 @@ tf_runtime: "tofu:1.8"         # override global tf_runtime
     "DestroyConfirmed?": {
       "Type": "Choice",
       "Choices": [
-        {"Variable": "$.confirmed", "BooleanEquals": true, "Next": "CloneAndPackage"}
+        {"Variable": "$.confirmed", "BooleanEquals": true, "Next": "ValidateAndBuild"}
       ],
       "Default": "ConfirmationExpired"
     },
@@ -236,7 +236,7 @@ tf_runtime: "tofu:1.8"         # override global tf_runtime
     "ApplyConfirmed?": {
       "Type": "Choice",
       "Choices": [
-        {"Variable": "$.confirmed", "BooleanEquals": true, "Next": "CloneAndPackage"}
+        {"Variable": "$.confirmed", "BooleanEquals": true, "Next": "ValidateAndBuild"}
       ],
       "Default": "ConfirmationExpired"
     },
@@ -253,9 +253,9 @@ tf_runtime: "tofu:1.8"         # override global tf_runtime
       "Next": "SubmitToEngine"
     },
 
-    "CloneAndPackage": {
+    "ValidateAndBuild": {
       "Type": "Task",
-      "Resource": "iac-ci-clone-and-package",
+      "Resource": "iac-ci-validate-and-build",
       "Next": "SubmitToEngine"
     },
 
@@ -312,7 +312,7 @@ tf_runtime: "tofu:1.8"         # override global tf_runtime
 | `iac-ci-post-confirmation` | Post confirmation prompt to PR, generate confirmation ID | 30s |
 | `iac-ci-check-confirmation` | Check if user posted `confirm <action> <id>` | 30s |
 | `iac-ci-confirmation-expired` | Update PR comment to show expiry | 30s |
-| `iac-ci-clone-and-package` | Clone repo, validate folders, zip, upload S3, build payload | 300s |
+| `iac-ci-validate-and-build` | Shallow clone, read configs, validate folders, resolve cmds, build payload | 300s |
 | `iac-ci-build-cost-query` | Build AWS Cost Explorer query from config | 30s |
 | `iac-ci-submit-to-engine` | POST job_parameters_b64 to engine API | 30s |
 | `iac-ci-poll-done` | Check S3 done endpoint | 30s |
@@ -366,11 +366,10 @@ iac-ci/
 │   │   ├── check_handler.py         # Lambda: iac-ci-check-confirmation
 │   │   └── expired_handler.py       # Lambda: iac-ci-confirmation-expired
 │   │
-│   ├── package/                     # code packaging + job building
+│   ├── package/                     # config reading + job building
 │   │   ├── __init__.py
-│   │   ├── handler.py               # Lambda: iac-ci-clone-and-package
-│   │   ├── git_clone.py             # clone repo at commit hash
-│   │   ├── zipper.py                # zip folder contents, upload to S3
+│   │   ├── handler.py               # Lambda: iac-ci-validate-and-build
+│   │   ├── git_clone.py             # shallow clone to read .iac_ci configs
 │   │   ├── cmd_resolver.py          # translate action + config into cmds[]
 │   │   ├── cost_query.py            # build AWS Cost Explorer queries
 │   │   └── job_builder.py           # assemble engine job_parameters_b64
@@ -614,8 +613,12 @@ For `plan iac-ci terraform/vpc, terraform/rds`:
 }
 ```
 
-Note: orders execute **sequentially** via `dependencies` chain. Each order
-depends on the previous one. This is the micro-pipeline pattern.
+Orders execute **sequentially** via `dependencies` chain. Each order depends
+on the previous one. This is the micro-pipeline pattern.
+
+The engine clones `git_repo` once (grouped by `git_repo:commit_hash`),
+then extracts each `git_folder` to build per-order `exec.zip` packages.
+iac-ci never touches S3 for code packaging.
 
 ## Confirmation Flow
 
@@ -646,7 +649,7 @@ iac-ci:::confirmation::abc123
 
 Lambda searches PR comments for `confirm destroy abc123`.
 
-- **Found:** proceed to CloneAndPackage
+- **Found:** proceed to ValidateAndBuild
 - **Not found:** update comment to show expiry
 
 ### Step 5: On expiry
@@ -717,7 +720,7 @@ Fields:
 | PR comment grammar parsing | Yes | No |
 | Folder permission validation | Yes | No |
 | Apply/destroy confirmation | Yes | No |
-| Git clone + zip | No (engine does it via git_folder) | Yes |
+| Git clone + code packaging | No | Yes (per-order via git_folder) |
 | Command resolution (action → cmds[]) | Yes | No |
 | Job submission | Yes (API call) | Yes (receives) |
 | Order execution | No | Yes |
@@ -728,7 +731,13 @@ Fields:
 | IaC-specific PR rendering | Yes | No |
 | Generic PR status comments | No | Yes (progress updates) |
 
-Note: iac-ci does NOT clone/zip code. The engine handles code via
-`git_folder` in the order payload. iac-ci passes `git_repo` + `git_folder`
-+ `git_token_location` and the engine's `repackage` step clones at the
-specified commit. This eliminates duplicate git operations.
+Note: iac-ci does a **lightweight clone** (shallow, depth=1) solely to read
+`.iac_ci/config.yaml` files for validation and command resolution. It does
+NOT zip or upload code to S3. The engine handles all code packaging via
+`git_folder` in the order payload — the engine's `repackage` step clones
+at the specified commit, extracts each folder, and builds `exec.zip`.
+
+The engine's `repackage` step should group orders by `git_repo:commit_hash`,
+clone once per group, and extract each `git_folder` from the single local
+clone. This means 100 orders against the same repo = 1 git clone + 100
+folder extractions, not 100 clones.
