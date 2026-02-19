@@ -36,6 +36,12 @@ variable "engine_api_url" {
   type        = string
 }
 
+variable "engine_api_gateway_arn" {
+  description = "Execution ARN of the engine API Gateway (for IAM SigV4 invoke permission)"
+  type        = string
+  default     = ""
+}
+
 variable "tags" {
   description = "Tags to apply to all resources"
   type        = map(string)

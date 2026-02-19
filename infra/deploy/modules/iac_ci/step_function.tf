@@ -89,7 +89,25 @@ resource "aws_sfn_state_machine" "iac_ci" {
       SubmitToEngine = {
         Type     = "Task"
         Resource = local.lambda_arns["submit-to-engine"]
-        Next     = "PollForDone"
+        Next     = "CheckSubmitSuccess"
+      }
+
+      CheckSubmitSuccess = {
+        Type = "Choice"
+        Choices = [
+          {
+            Variable  = "$.submit_error"
+            IsPresent = true
+            Next      = "RenderSubmitError"
+          }
+        ]
+        Default = "PollForDone"
+      }
+
+      RenderSubmitError = {
+        Type     = "Task"
+        Resource = local.lambda_arns["render-timeout"]
+        Next     = "Done"
       }
 
       PollForDone = {

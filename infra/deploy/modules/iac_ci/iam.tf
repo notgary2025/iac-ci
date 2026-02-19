@@ -76,6 +76,11 @@ resource "aws_iam_role_policy" "lambda" {
         ]
         Resource = "${var.done_bucket_arn}/*"
       }] : [],
+      var.engine_api_gateway_arn != "" ? [{
+        Effect   = "Allow"
+        Action   = ["execute-api:Invoke"]
+        Resource = "${var.engine_api_gateway_arn}/*"
+      }] : [],
     )
   })
 }

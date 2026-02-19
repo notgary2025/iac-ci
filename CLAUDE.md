@@ -1,86 +1,81 @@
-# CLAUDE.md — iac-ci (Project Level)
+# CLAUDE.md — iac-ci
 
 ## Project Overview
 
-This repo contains a major rearchitecture of `iac-ci`. The core is **`aws-exec-engine`**: a generic, event-driven AWS execution system for arbitrary commands. It lives under `engine/` and is intentionally decoupled from IaC concerns — it may move to its own repo in the future.
+`iac-ci` is an Infrastructure-as-Code CI/CD system built on AWS. It provides a GitHub webhook-driven workflow for terraform/tofu plan, apply, destroy, drift detection, cost analysis, and pipeline execution.
 
-The IaC-specific layer (command resolution, terraform formatting, config parsing) will be built on top of the engine later, as a separate layer in this repo or as a standalone project.
+The IaC-specific layer (command resolution, PR comment formatting, config parsing) sits on top of the `aws-execution-engine` — a separate repo that handles generic command execution. See `../aws-execution-engine/` or the separate `aws-execution-engine` repo.
 
-## Status
+## Architecture
 
-- **Rewrite in progress.** Design docs are complete. Implementation has not started.
-- `.original/` contains the previous working system — archived for reference.
-- `engine/` is where all new code will be written.
+Two repos work together:
+- **aws-execution-engine** — generic execution engine (Lambda, CodeBuild, SSM), owns resource naming (`aws-exe-sys-*`)
+- **iac-ci** — IaC-specific layer: webhook parsing, config reading, PR comments, Step Function orchestration
+
+## Deployment Order
+
+1. Deploy `aws-execution-engine` first (creates engine resources)
+2. Deploy `iac-ci` second (consumes engine Terraform outputs as variables)
 
 ## Repository Layout
 
 ```
 iac-ci/
-├── CLAUDE.md              # this file (project-level)
-├── engine/                # aws-exec-engine (generic execution system)
-│   ├── CLAUDE.md          # engine-specific dev guide
-│   ├── src/               # all engine source code
-│   ├── docs/              # engine architecture & design docs
-│   ├── docker/
-│   ├── infra/
-│   ├── scripts/
-│   ├── tests/
-│   └── requirements.txt
-├── .original/             # archived previous iac-ci (reference only)
-└── docs/                  # project-level notes (migration plan, etc.)
+├── CLAUDE.md              # this file
+├── src/
+│   ├── command/           # PR comment parsing
+│   ├── common/            # shared models, DynamoDB helpers, GitHub client, SSM
+│   ├── config/            # global and folder config parsing
+│   ├── confirmation/      # apply/destroy confirmation flow
+│   ├── package/           # command resolution and job payload building
+│   ├── poll/              # S3 done endpoint polling
+│   ├── render/            # order_events reading and PR comment formatting
+│   ├── submit/            # engine API submission (SigV4)
+│   └── webhook/           # webhook handler and event parsing
+├── infra/
+│   ├── bootstrap/         # Terraform state bucket
+│   └── deploy/            # Lambda functions, Step Function, IAM, DynamoDB
+└── tests/
+    └── unit/
 ```
 
-## Reference: `.original/`
+## Resource Naming Conventions
 
-The `.original/` directory contains the previous working iac-ci system. It is **archived for reference only** — do not import from or build on `.original/` directly.
+- iac-ci resources: `iac-ci-*` (controlled by `var.project_name`, default "iac-ci")
+- Engine resources: `aws-exe-sys-*` (engine owns its naming)
+- Engine resource names consumed via Terraform outputs → Lambda env vars
 
-### What to reference it for
+## Engine Integration
 
-**PR Comment CRUD and Search Tag Pattern**
-- `.original/src/iac_ci/common/github_pr.py` — `GitHubRepo` class with full GitHub PR comment API: create, update, delete, find by tag, pagination
-- Search tag format: `iac-ci:::tag::{md5_hash}` appended to the end of comment body for filtering
-- Tag is generated from `md5(b64(repo_name + pr_number))` — see `set_search_tag()` in orders.py
-- Find by tag: fetch all comments, filter by substring match in body
+iac-ci communicates with the engine via:
+- **API**: POST to `engine_api_url/init` with SigV4 signing (IAM auth)
+- **Done endpoint**: Poll `s3://done_bucket/run_id/done`
+- **Events**: Query engine's `order_events` DynamoDB table by `trace_id`
 
-**Comment Upsert Flow and Cleanup Lifecycle**
-- `.original/src/main_pr.py` — `GitPr` class: `_upsert_comment()`, `_delete_and_add_comment()`, `_exec_successful()`
-- `.original/src/iac_ci/common/orders.py` — `PlatformReporter` class: `clean_all_pr_comments()`, `_wrapper_clean_pr_comments()`, `set_search_tag()`
-- Upsert pattern: find existing comment by search tag → update in place or delete-and-repost
-- Cleanup: multiple tag types (search tag, status tag, error tag, report tag) deleted before posting final summary
-- Status comment ID tracked in run metadata for direct deletion
+Engine ARN and resource names are passed as Terraform variables:
+- `var.engine_api_url`
+- `var.engine_api_gateway_arn`
+- `var.order_events_table_name`, `var.order_events_table_arn`
+- `var.done_bucket_name`, `var.done_bucket_arn`
 
-**Markdown Formatting Patterns**
-- Emoji status indicators: checkmark, X, warning, colored circles for drift/security
-- Collapsible `<details>` sections for verbose output (plan diffs, security scans, cost analysis)
-- Summary tables for multi-folder/multi-order jobs
-- CI pipeline links appended to comments
+## Environment Variables
 
-**Webhook Payload Parsing**
-- `.original/src/main_webhook.py`, `.original/src/app_webhook.py` — webhook event handling and action evaluation
+Lambda functions receive these env vars:
+- `PROJECT_NAME` — iac-ci project name
+- `STEP_FUNCTION_ARN` — Step Function ARN
+- `SETTINGS_TABLE_NAME` — iac-ci-settings DynamoDB table
+- `CONFIRMATIONS_TABLE_NAME` — iac-ci-confirmations DynamoDB table
+- `ORDER_EVENTS_TABLE_NAME` — engine order_events table (read-only)
+- `DONE_BUCKET_NAME` — engine done S3 bucket (read-only)
+- `ENGINE_API_URL` — engine API Gateway base URL
 
-### What NOT to reference it for
+## Commands
 
-- Do not import from `.original/` — it uses a different module structure (`iac_ci.*`)
-- Do not copy IaC-specific logic (terraform formatting, tfsec analysis, infracost parsing) into the engine
-- Do not replicate the `PlatformReporter` inheritance hierarchy — the engine uses a simpler architecture
+```bash
+# Run unit tests
+cd /home/gary/project/repos/temp/iac-ci && python3 -m pytest tests/ -v
 
-## Architecture Overview
-
-The engine uses a two-part event-driven flow. See `engine/docs/ARCHITECTURE.md` for the full design.
-
-**Part 1 (init_job):** `process_webhook` Lambda receives job parameters with pre-resolved commands (`cmds[]`), validates orders, repackages with SOPS-encrypted credentials, uploads to S3, inserts into DynamoDB, posts initial PR comment, and triggers the orchestrator via S3 event.
-
-**Part 2 (execute_orders):** `orchestrator` Lambda is triggered by S3 `ObjectCreated` events on the callbacks prefix. It acquires a per-run_id lock, evaluates dependency graphs, dispatches ready orders in parallel to Lambda or CodeBuild, and finalizes when all orders complete. Workers callback via presigned S3 PUT URLs. A Step Function watchdog per order handles timeout safety.
-
-Key property: the engine receives **concrete shell commands** — it does not know or care what they do. Command resolution (e.g., `tf_plan:::tofu:1.6` → `tofu init && tofu plan`) is the responsibility of the upstream caller or IaC layer.
-
-## What is NOT in Scope (Yet)
-
-The following IaC-specific concerns are deferred to a future layer that will sit on top of the engine:
-
-- **Terraform/Tofu command resolution** — translating directives like `tf_plan:::tofu:1.6` into concrete shell commands
-- **`.iac_ci/config.yaml` folder-based workflow** — per-repo configuration files that define which folders to plan/apply
-- **IaC-specific PR comment formatting** — terraform plan diffs, tfsec security scan results, infracost cost analysis
-- **Per-repo settings table** (`iac-ci-settings`) — DynamoDB table mapping repos to triggers, SSM keys, and build config
-- **Action commands** — `check tf`, `apply tf`, `report all tf` and other PR comment-driven triggers
-- **Multi-folder parallel execution** — orchestrating multiple IaC folders as parallel sub-runs with a summary table
+# Deploy engine first, then:
+cd infra/bootstrap && terraform init && terraform apply
+cd infra/deploy && terraform init && terraform apply
+```
