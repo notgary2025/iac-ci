@@ -69,7 +69,7 @@ class TestBuildJobPayload:
             pr_number=42,
             username="gear",
         )
-        assert payload.orders[0].use_lambda is False
+        assert payload.orders[0].execution_target == "codebuild"
 
     def test_to_dict_roundtrip(self):
         payload = build_job_payload(
@@ -113,4 +113,4 @@ class TestBuildCostPayload:
         assert len(payload.orders) == 1
         assert payload.orders[0].order_name == "costs-all_prod"
         assert "aws ce" in payload.orders[0].cmds[1]
-        assert payload.orders[0].use_lambda is True
+        assert payload.orders[0].execution_target == "lambda"

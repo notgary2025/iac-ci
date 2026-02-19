@@ -14,7 +14,7 @@ class ResolvedOrder:
 
     cmds: list[str]
     timeout: int
-    use_lambda: bool
+    execution_target: str
 
 
 def resolve_plan(folder_config: FolderConfig) -> ResolvedOrder:
@@ -31,7 +31,7 @@ def resolve_plan(folder_config: FolderConfig) -> ResolvedOrder:
             "infracost breakdown --path . --format json --out-file infracost.json || true",
         ],
         timeout=folder_config.timeout,
-        use_lambda=True,
+        execution_target="lambda",
     )
 
 
@@ -44,7 +44,7 @@ def resolve_apply(folder_config: FolderConfig) -> ResolvedOrder:
             f"{b} apply -auto-approve -no-color",
         ],
         timeout=folder_config.timeout,
-        use_lambda=False,  # CodeBuild for mutating operations
+        execution_target="codebuild",  # CodeBuild for mutating operations
     )
 
 
@@ -57,7 +57,7 @@ def resolve_destroy(folder_config: FolderConfig) -> ResolvedOrder:
             f"{b} destroy -auto-approve -no-color",
         ],
         timeout=folder_config.timeout,
-        use_lambda=False,
+        execution_target="codebuild",
     )
 
 
@@ -71,7 +71,7 @@ def resolve_drift(folder_config: FolderConfig) -> ResolvedOrder:
             # exit code 2 = changes detected = drift = failure
         ],
         timeout=folder_config.timeout,
-        use_lambda=True,
+        execution_target="lambda",
     )
 
 

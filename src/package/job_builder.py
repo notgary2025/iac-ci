@@ -25,6 +25,7 @@ def build_job_payload(
     git_token_location: str = "",
     username: str = "",
     ssm_paths: Optional[list[str]] = None,
+    commit_hash: Optional[str] = None,
 ) -> JobPayload:
     """Build a complete job payload for folder-based commands.
 
@@ -44,7 +45,7 @@ def build_job_payload(
             cmds=resolved.cmds,
             timeout=resolved.timeout,
             git_folder=folder,
-            use_lambda=resolved.use_lambda,
+            execution_target=resolved.execution_target,
             queue_id=queue_id,
             dependencies=[prev_queue_id] if prev_queue_id else None,
             must_succeed=True,
@@ -61,6 +62,7 @@ def build_job_payload(
         username=username,
         flow_label=action,
         job_timeout=global_config.settings.job_timeout,
+        commit_hash=commit_hash,
         orders=orders,
     )
 
@@ -75,6 +77,7 @@ def build_pipeline_payload(
     git_token_location: str = "",
     username: str = "",
     ssm_paths: Optional[list[str]] = None,
+    commit_hash: Optional[str] = None,
 ) -> JobPayload:
     """Build a job payload for a pipeline command.
 
@@ -94,6 +97,7 @@ def build_pipeline_payload(
         git_token_location=git_token_location,
         username=username,
         ssm_paths=ssm_paths,
+        commit_hash=commit_hash,
     )
 
 
@@ -105,6 +109,7 @@ def build_cost_payload(
     issue_number: Optional[int] = None,
     git_token_location: str = "",
     username: str = "",
+    commit_hash: Optional[str] = None,
 ) -> JobPayload:
     """Build a job payload for a cost report command."""
     report_config = global_config.reports["costs"][report_name]
@@ -114,7 +119,7 @@ def build_cost_payload(
         order_name=f"costs-{report_name}",
         cmds=cmds,
         timeout=60,
-        use_lambda=True,
+        execution_target="lambda",
         queue_id=f"costs-{report_name}",
         must_succeed=True,
     )
@@ -127,5 +132,6 @@ def build_cost_payload(
         username=username,
         flow_label="costs",
         job_timeout=global_config.settings.job_timeout,
+        commit_hash=commit_hash,
         orders=[order],
     )

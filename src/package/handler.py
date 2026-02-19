@@ -72,6 +72,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
                 issue_number=issue_number,
                 git_token_location=git_token_location,
                 username=username,
+                commit_hash=commit_hash,
             )
             return {**event, "job_payload": payload.to_dict()}
 
@@ -115,6 +116,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
                 issue_number=issue_number,
                 git_token_location=git_token_location,
                 username=username,
+                commit_hash=commit_hash,
             )
         else:
             payload = build_job_payload(
@@ -127,6 +129,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
                 issue_number=issue_number,
                 git_token_location=git_token_location,
                 username=username,
+                commit_hash=commit_hash,
             )
 
         logger.info("Job payload built", extra={

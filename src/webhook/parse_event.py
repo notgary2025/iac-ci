@@ -160,6 +160,12 @@ def _parse_issue_comment(
         issue_number = issue["number"]
 
     repo = payload.get("repository", {})
+
+    # For PR comments, extract the pull_request API URL for commit_hash lookup
+    pr_api_url = None
+    if pr_number and "pull_request" in issue:
+        pr_api_url = issue["pull_request"].get("url")
+
     return WebhookInfo(
         event_type="issue_comment",
         action=action,
@@ -169,6 +175,7 @@ def _parse_issue_comment(
         comment_body=comment_body,
         username=payload.get("comment", {}).get("user", {}).get("login", ""),
         trigger_id=trigger_id,
+        pr_api_url=pr_api_url,
     )
 
 

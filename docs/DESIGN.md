@@ -542,7 +542,7 @@ def resolve_plan(folder_config, global_config):
             "infracost breakdown --path . --format json --out-file infracost.json || true",
         ],
         "timeout": folder_config.timeout,
-        "use_lambda": True
+        "execution_target": "lambda"
     }
 ```
 
@@ -557,7 +557,7 @@ def resolve_apply(folder_config, global_config):
             f"{binary} apply -auto-approve -no-color",
         ],
         "timeout": folder_config.timeout,
-        "use_lambda": False  # CodeBuild for mutating operations
+        "execution_target": "codebuild"  # CodeBuild for mutating operations
     }
 ```
 
@@ -572,7 +572,7 @@ def resolve_destroy(folder_config, global_config):
             f"{binary} destroy -auto-approve -no-color",
         ],
         "timeout": folder_config.timeout,
-        "use_lambda": False
+        "execution_target": "codebuild"
     }
 ```
 
@@ -588,7 +588,7 @@ def resolve_drift(folder_config, global_config):
             # exit code 2 = changes detected = drift = failure
         ],
         "timeout": folder_config.timeout,
-        "use_lambda": True
+        "execution_target": "lambda"
     }
 ```
 
@@ -604,7 +604,7 @@ def resolve_costs(report_name, report_config, global_config):
             "aws ce get-cost-and-usage --cli-input-json file:///tmp/cost-query.json > /tmp/cost-result.json",
         ],
         "timeout": 60,
-        "use_lambda": True
+        "execution_target": "lambda"
     }
 ```
 
@@ -684,7 +684,7 @@ For `plan iac-ci terraform/vpc, terraform/rds`:
       "timeout": 300,
       "git_folder": "terraform/vpc",
       "ssm_paths": ["/infra/staging/aws-creds"],
-      "use_lambda": true,
+      "execution_target": "lambda",
       "queue_id": "plan-vpc",
       "must_succeed": true
     },
@@ -702,7 +702,7 @@ For `plan iac-ci terraform/vpc, terraform/rds`:
       "timeout": 300,
       "git_folder": "terraform/rds",
       "ssm_paths": ["/infra/staging/aws-creds"],
-      "use_lambda": true,
+      "execution_target": "lambda",
       "queue_id": "plan-rds",
       "dependencies": ["plan-vpc"],
       "must_succeed": true

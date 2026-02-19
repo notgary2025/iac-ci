@@ -116,6 +116,25 @@ class GitHubClient:
         return resp.json()["head"]["sha"]
 
 
+def get_pr_head_sha(pr_api_url: str, token: str) -> str:
+    """Fetch the head SHA for a pull request via GitHub API.
+
+    Args:
+        pr_api_url: Full GitHub API URL (e.g. https://api.github.com/repos/org/repo/pulls/123)
+        token: GitHub token for authentication
+    """
+    resp = requests.get(
+        pr_api_url,
+        headers={
+            "Authorization": f"token {token}",
+            "Accept": "application/vnd.github.v3+json",
+        },
+        timeout=10,
+    )
+    resp.raise_for_status()
+    return resp.json()["head"]["sha"]
+
+
 def generate_search_tag(repo_name: str, pr_number: int, suffix: str = "") -> str:
     """Generate a deterministic search tag for PR comment tracking.
 

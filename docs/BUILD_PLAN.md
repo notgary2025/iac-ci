@@ -31,7 +31,7 @@ src/common/s3.py              # S3 head_object (for done endpoint check)
 - `FolderConfig` dataclass: `apply`, `destroy`, `timeout`, `tf_runtime`
 - `GlobalConfig` dataclass: `version`, `settings`, `pipelines`, `reports`
 - `JobPayload` dataclass: mirrors engine's `job_parameters_b64` schema
-- `Order` dataclass: `order_name`, `cmds`, `timeout`, `git_folder`, `queue_id`, `dependencies`, `use_lambda`, `must_succeed`
+- `Order` dataclass: `order_name`, `cmds`, `timeout`, `git_folder`, `queue_id`, `dependencies`, `execution_target`, `must_succeed`
 
 ---
 

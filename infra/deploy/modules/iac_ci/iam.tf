@@ -52,7 +52,7 @@ resource "aws_iam_role_policy" "lambda" {
           Action = [
             "ssm:GetParameter",
           ]
-          Resource = "arn:aws:ssm:*:*:parameter/iac-ci/*"
+          Resource = "arn:aws:ssm:*:*:parameter/${var.project_name}/*"
         },
         {
           Effect = "Allow"

@@ -26,6 +26,13 @@ logger = get_logger(__name__)
 STEP_FUNCTION_ARN = os.environ.get("STEP_FUNCTION_ARN", "")
 
 
+def _fetch_github_token(ssm_path: str) -> str:
+    """Fetch GitHub token from SSM Parameter Store."""
+    ssm = boto3.client("ssm")
+    resp = ssm.get_parameter(Name=ssm_path, WithDecryption=True)
+    return resp["Parameter"]["Value"]
+
+
 def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     """Lambda entrypoint — handles API Gateway, SNS, and direct invocation."""
     norm = extract_normalized_event(event)
@@ -74,6 +81,24 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             "event_type": event_type,
         })
         return _response(200, {"message": "Event ignored"})
+
+    # --- Fetch commit_hash for issue_comment events --------------------------
+    if (
+        webhook_info.event_type == "issue_comment"
+        and webhook_info.pr_number
+        and webhook_info.pr_api_url
+        and not webhook_info.commit_hash
+    ):
+        try:
+            from src.common.github import get_pr_head_sha
+            github_token = _fetch_github_token(settings.ssm_iac_ci_github_token)
+            commit_hash = get_pr_head_sha(
+                webhook_info.pr_api_url, github_token
+            )
+            webhook_info.commit_hash = commit_hash
+        except Exception:
+            logger.warning("Failed to fetch commit_hash for issue_comment",
+                          exc_info=True)
 
     # --- Start the Step Function ------------------------------------------
     sfn_input = {

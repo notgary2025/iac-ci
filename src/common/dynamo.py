@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 import uuid
 from typing import Any, Optional
@@ -20,7 +21,7 @@ def _table(table_name: str):
 # iac-ci-settings table
 # ---------------------------------------------------------------------------
 
-def get_repo_settings(trigger_id: str, table_name: str = "iac-ci-settings") -> RepoSettings:
+def get_repo_settings(trigger_id: str, table_name: str = os.environ.get("SETTINGS_TABLE_NAME", "iac-ci-settings")) -> RepoSettings:
     """Fetch repo settings by trigger_id."""
     table = _table(table_name)
     resp = table.get_item(Key={"trigger_id": trigger_id})
@@ -56,7 +57,7 @@ def create_confirmation(
     trigger_id: str,
     webhook_info_b64: str,
     wait_seconds: int,
-    table_name: str = "iac-ci-confirmations",
+    table_name: str = os.environ.get("CONFIRMATIONS_TABLE_NAME", "iac-ci-confirmations"),
 ) -> dict[str, Any]:
     """Create a new confirmation record. Returns the full item including confirmation_id."""
     table = _table(table_name)
@@ -81,7 +82,7 @@ def create_confirmation(
 
 
 def get_confirmation(
-    confirmation_id: str, table_name: str = "iac-ci-confirmations"
+    confirmation_id: str, table_name: str = os.environ.get("CONFIRMATIONS_TABLE_NAME", "iac-ci-confirmations"),
 ) -> Optional[dict[str, Any]]:
     """Fetch a confirmation record."""
     table = _table(table_name)
@@ -90,7 +91,7 @@ def get_confirmation(
 
 
 def mark_confirmed(
-    confirmation_id: str, table_name: str = "iac-ci-confirmations"
+    confirmation_id: str, table_name: str = os.environ.get("CONFIRMATIONS_TABLE_NAME", "iac-ci-confirmations"),
 ) -> None:
     """Mark a confirmation as confirmed."""
     table = _table(table_name)
@@ -104,7 +105,7 @@ def mark_confirmed(
 def update_confirmation_comment_id(
     confirmation_id: str,
     comment_id: int,
-    table_name: str = "iac-ci-confirmations",
+    table_name: str = os.environ.get("CONFIRMATIONS_TABLE_NAME", "iac-ci-confirmations"),
 ) -> None:
     """Store the PR comment ID for the confirmation prompt."""
     table = _table(table_name)
@@ -120,7 +121,7 @@ def update_confirmation_comment_id(
 # ---------------------------------------------------------------------------
 
 def get_order_events(
-    trace_id: str, table_name: str = "order_events"
+    trace_id: str, table_name: str = os.environ.get("ORDER_EVENTS_TABLE_NAME", "order_events"),
 ) -> list[dict[str, Any]]:
     """Read all order_events for a trace_id from the engine's DynamoDB table."""
     table = _table(table_name)

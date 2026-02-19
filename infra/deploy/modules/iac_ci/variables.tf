@@ -21,6 +21,21 @@ variable "done_bucket_arn" {
   default     = ""
 }
 
+variable "order_events_table_name" {
+  description = "Name of the engine order_events DynamoDB table"
+  type        = string
+}
+
+variable "done_bucket_name" {
+  description = "Name of the engine done S3 bucket"
+  type        = string
+}
+
+variable "engine_api_url" {
+  description = "Base URL of the engine API Gateway"
+  type        = string
+}
+
 variable "tags" {
   description = "Tags to apply to all resources"
   type        = map(string)

@@ -39,7 +39,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
 
     # POST to engine
     resp = requests.post(
-        engine_api_url,
+        engine_api_url.rstrip("/") + "/init",
         json={"job_parameters_b64": payload_b64},
         headers={
             "X-Hub-Signature-256": signature,
@@ -65,10 +65,19 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         "trace_id": result.get("trace_id"),
     })
 
+    done_endpt = result.get("done_endpt", "")
+    if done_endpt.startswith("s3://"):
+        parts = done_endpt[5:].split("/", 1)
+        done_bucket = parts[0]
+        done_key = parts[1] if len(parts) > 1 else ""
+    else:
+        done_bucket = ""
+        done_key = ""
+
     return {
         **event,
         "run_id": result.get("run_id"),
         "trace_id": result.get("trace_id"),
-        "done_bucket": result.get("done_bucket", ""),
-        "done_key": result.get("done_key", ""),
+        "done_bucket": done_bucket,
+        "done_key": done_key,
     }

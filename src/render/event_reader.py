@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from src.common.dynamo import get_order_events
 
 
-def read_events(trace_id: str, table_name: str = "order_events") -> dict[str, list[dict]]:
+def read_events(trace_id: str, table_name: str = os.environ.get("ORDER_EVENTS_TABLE_NAME", "order_events")) -> dict[str, list[dict]]:
     """Read all order_events for a trace and group by order_name.
 
     Returns: {order_name: [event, event, ...]}
@@ -29,6 +30,6 @@ def extract_event_by_type(
 ) -> dict[str, Any] | None:
     """Find the first event of a given type in an order's event list."""
     for ev in events:
-        if ev.get("type") == event_type:
+        if ev.get("event_type") == event_type:
             return ev
     return None

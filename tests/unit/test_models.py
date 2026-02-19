@@ -78,7 +78,7 @@ class TestJobPayload:
                     cmds=["tofu init", "tofu plan"],
                     timeout=300,
                     git_folder="terraform/vpc",
-                    use_lambda=True,
+                    execution_target="lambda",
                     queue_id="vpc",
                 ),
             ],

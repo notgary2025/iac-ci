@@ -105,7 +105,7 @@ class Order:
     env_vars: Optional[dict[str, str]] = None
     ssm_paths: Optional[list[str]] = None
     secret_manager_paths: Optional[list[str]] = None
-    use_lambda: bool = True
+    execution_target: str = "lambda"
     queue_id: Optional[str] = None
     dependencies: Optional[list[str]] = None
     must_succeed: bool = True
@@ -122,6 +122,7 @@ class JobPayload:
     username: str = ""
     flow_label: str = "exec"
     job_timeout: int = 1800
+    commit_hash: Optional[str] = None
     orders: list[Order] = field(default_factory=list)
 
     def __post_init__(self):
@@ -142,13 +143,15 @@ class JobPayload:
             d["pr_number"] = self.pr_number
         if self.issue_number:
             d["issue_number"] = self.issue_number
+        if self.commit_hash:
+            d["commit_hash"] = self.commit_hash
 
         for order in self.orders:
             od: dict = {
                 "order_name": order.order_name,
                 "cmds": order.cmds,
                 "timeout": order.timeout,
-                "use_lambda": order.use_lambda,
+                "execution_target": order.execution_target,
                 "must_succeed": order.must_succeed,
             }
             if order.git_folder:
@@ -184,6 +187,7 @@ class WebhookInfo:
     username: str = ""
     commit_hash: Optional[str] = None
     trigger_id: str = ""
+    pr_api_url: Optional[str] = None
 
     @property
     def target_number(self) -> int:

@@ -76,9 +76,14 @@ resource "aws_lambda_function" "functions" {
 
   environment {
     variables = {
-      PROJECT_NAME      = var.project_name
-      STEP_FUNCTION_ARN = local.step_function_arn
-      LOG_LEVEL         = "INFO"
+      PROJECT_NAME             = var.project_name
+      STEP_FUNCTION_ARN        = local.step_function_arn
+      LOG_LEVEL                = "INFO"
+      SETTINGS_TABLE_NAME      = aws_dynamodb_table.settings.name
+      CONFIRMATIONS_TABLE_NAME = aws_dynamodb_table.confirmations.name
+      ORDER_EVENTS_TABLE_NAME  = var.order_events_table_name
+      DONE_BUCKET_NAME         = var.done_bucket_name
+      ENGINE_API_URL           = var.engine_api_url
     }
   }
 

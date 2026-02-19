@@ -20,7 +20,7 @@ class TestResolvePlan:
         assert "tofu plan -out=plan.out -no-color" in result.cmds
         assert "tfsec" in result.cmds[-2]
         assert "infracost" in result.cmds[-1]
-        assert result.use_lambda is True
+        assert result.execution_target == "lambda"
         assert result.timeout == 300
 
     def test_terraform(self):
@@ -38,7 +38,7 @@ class TestResolveApply:
             "tofu init -no-color",
             "tofu apply -auto-approve -no-color",
         ]
-        assert result.use_lambda is False
+        assert result.execution_target == "codebuild"
 
 
 class TestResolveDestroy:
@@ -46,7 +46,7 @@ class TestResolveDestroy:
         fc = FolderConfig(tf_runtime="tofu:1.8")
         result = resolve_destroy(fc)
         assert "tofu destroy -auto-approve -no-color" in result.cmds
-        assert result.use_lambda is False
+        assert result.execution_target == "codebuild"
 
 
 class TestResolveDrift:
@@ -54,7 +54,7 @@ class TestResolveDrift:
         fc = FolderConfig(tf_runtime="tofu:1.8")
         result = resolve_drift(fc)
         assert "tofu plan -detailed-exitcode -no-color" in result.cmds
-        assert result.use_lambda is True
+        assert result.execution_target == "lambda"
 
 
 class TestResolveCommands:
