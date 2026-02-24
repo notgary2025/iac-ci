@@ -5,3 +5,12 @@
 __pycache__/
 *.swp
 .pytest_cache/
+
+# Terraform
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.backup
+*.tfplan
+backend.tf
+terraform.tfvars

@@ -48,13 +48,12 @@ iac-ci/
 ## Engine Integration
 
 iac-ci communicates with the engine via:
-- **API**: POST to `engine_api_url/init` with SigV4 signing (IAM auth)
+- **Lambda invoke**: Direct `boto3.client("lambda").invoke()` to engine's `init_job` Lambda
 - **Done endpoint**: Poll `s3://done_bucket/run_id/done`
 - **Events**: Query engine's `order_events` DynamoDB table by `trace_id`
 
 Engine ARN and resource names are passed as Terraform variables:
-- `var.engine_api_url`
-- `var.engine_api_gateway_arn`
+- `var.engine_init_lambda_name`, `var.engine_init_lambda_arn`
 - `var.order_events_table_name`, `var.order_events_table_arn`
 - `var.done_bucket_name`, `var.done_bucket_arn`
 
@@ -67,7 +66,7 @@ Lambda functions receive these env vars:
 - `CONFIRMATIONS_TABLE_NAME` — iac-ci-confirmations DynamoDB table
 - `ORDER_EVENTS_TABLE_NAME` — engine order_events table (read-only)
 - `DONE_BUCKET_NAME` — engine done S3 bucket (read-only)
-- `ENGINE_API_URL` — engine API Gateway base URL
+- `ENGINE_INIT_LAMBDA_NAME` — engine init_job Lambda function name
 
 ## Commands
 

@@ -16,17 +16,20 @@ class TestResolvePlan:
     def test_tofu(self):
         fc = FolderConfig(tf_runtime="tofu:1.8", timeout=300)
         result = resolve_plan(fc)
-        assert result.cmds[0] == "tofu init -no-color"
-        assert "tofu plan -out=plan.out -no-color" in result.cmds
-        assert "tfsec" in result.cmds[-2]
-        assert "infracost" in result.cmds[-1]
-        assert result.execution_target == "lambda"
+        assert "_emit.py" in result.cmds[0]  # emit setup command
+        assert result.cmds[1] == "tofu init -no-color"
+        assert any("tofu plan -out=plan.out -no-color" in c for c in result.cmds)
+        assert "tfsec" in result.cmds[-3]
+        assert "infracost" in result.cmds[-2]
+        assert "_emit.py post_process" in result.cmds[-1]
+        assert result.execution_target == "codebuild"
         assert result.timeout == 300
 
     def test_terraform(self):
         fc = FolderConfig(tf_runtime="terraform:1.5", timeout=600)
         result = resolve_plan(fc)
-        assert result.cmds[0] == "terraform init -no-color"
+        assert "_emit.py" in result.cmds[0]
+        assert result.cmds[1] == "terraform init -no-color"
         assert result.timeout == 600
 
 
@@ -53,8 +56,9 @@ class TestResolveDrift:
     def test_basic(self):
         fc = FolderConfig(tf_runtime="tofu:1.8")
         result = resolve_drift(fc)
-        assert "tofu plan -detailed-exitcode -no-color" in result.cmds
-        assert result.execution_target == "lambda"
+        assert "_emit.py" in result.cmds[0]
+        assert any("tofu plan -detailed-exitcode -no-color" in c for c in result.cmds)
+        assert result.execution_target == "codebuild"
 
 
 class TestResolveCommands:

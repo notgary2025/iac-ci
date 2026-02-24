@@ -83,7 +83,25 @@ resource "aws_sfn_state_machine" "iac_ci" {
       ValidateAndBuild = {
         Type     = "Task"
         Resource = local.lambda_arns["validate-and-build"]
-        Next     = "SubmitToEngine"
+        Next     = "CheckValidation"
+      }
+
+      CheckValidation = {
+        Type = "Choice"
+        Choices = [
+          {
+            Variable  = "$.validation_error"
+            IsPresent = true
+            Next      = "RenderValidationError"
+          }
+        ]
+        Default = "SubmitToEngine"
+      }
+
+      RenderValidationError = {
+        Type     = "Task"
+        Resource = local.lambda_arns["render-timeout"]
+        Next     = "Done"
       }
 
       SubmitToEngine = {

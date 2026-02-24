@@ -219,3 +219,5 @@ class RepoSettings:
     aws_default_region: str = "us-east-1"
     engine_api_url: str = ""
     engine_webhook_secret: str = ""
+    assume_role_arn: str = ""
+    jwt_secret_ssm_path: str = ""

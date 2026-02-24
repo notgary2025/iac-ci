@@ -41,6 +41,8 @@ def get_repo_settings(trigger_id: str, table_name: str = os.environ.get("SETTING
         aws_default_region=item.get("aws_default_region", "us-east-1"),
         engine_api_url=item.get("engine_api_url", ""),
         engine_webhook_secret=item.get("engine_webhook_secret", ""),
+        assume_role_arn=item.get("assume_role_arn", ""),
+        jwt_secret_ssm_path=item.get("jwt_secret_ssm_path", ""),
     )
 
 

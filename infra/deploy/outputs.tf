@@ -22,3 +22,13 @@ output "confirmations_table_name" {
   description = "DynamoDB confirmations table name"
   value       = module.iac_ci.confirmations_table_name
 }
+
+output "hub_lambda_exec_role_arn" {
+  description = "Hub Lambda exec role ARN (assumes executor-* roles)"
+  value       = module.hub_setup.hub_lambda_exec_role_arn
+}
+
+output "executor_local_role_arn" {
+  description = "Executor-local role ARN (same-account execution)"
+  value       = module.hub_setup.executor_local_role_arn
+}

@@ -76,10 +76,15 @@ resource "aws_iam_role_policy" "lambda" {
         ]
         Resource = "${var.done_bucket_arn}/*"
       }] : [],
-      var.engine_api_gateway_arn != "" ? [{
+      var.engine_init_lambda_arn != "" ? [{
         Effect   = "Allow"
-        Action   = ["execute-api:Invoke"]
-        Resource = "${var.engine_api_gateway_arn}/*"
+        Action   = ["lambda:InvokeFunction"]
+        Resource = var.engine_init_lambda_arn
+      }] : [],
+      length(var.assume_role_arns) > 0 ? [{
+        Effect   = "Allow"
+        Action   = ["sts:AssumeRole"]
+        Resource = var.assume_role_arns
       }] : [],
     )
   })

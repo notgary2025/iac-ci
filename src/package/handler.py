@@ -83,6 +83,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         # Resolve -all flag: list all folders with .iac_ci/config.yaml
         if all_flag:
             folders = _discover_all_folders(clone_dir)
+            all_flag = False  # resolved to concrete folders
 
         # Load per-folder configs
         folder_configs: dict[str, FolderConfig] = {}

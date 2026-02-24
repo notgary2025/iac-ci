@@ -24,22 +24,31 @@ variable "done_bucket_arn" {
 variable "order_events_table_name" {
   description = "Name of the engine order_events DynamoDB table"
   type        = string
+  default     = ""
 }
 
 variable "done_bucket_name" {
   description = "Name of the engine done S3 bucket"
   type        = string
+  default     = ""
 }
 
-variable "engine_api_url" {
-  description = "Base URL of the engine API Gateway"
-  type        = string
-}
-
-variable "engine_api_gateway_arn" {
-  description = "Execution ARN of the engine API Gateway (for IAM SigV4 invoke permission)"
+variable "engine_init_lambda_name" {
+  description = "Function name of the engine init_job Lambda"
   type        = string
   default     = ""
+}
+
+variable "engine_init_lambda_arn" {
+  description = "ARN of the engine init_job Lambda (for invoke permission)"
+  type        = string
+  default     = ""
+}
+
+variable "assume_role_arns" {
+  description = "IAM role ARNs that iac-ci Lambdas can assume for cross-account access"
+  type        = list(string)
+  default     = []
 }
 
 variable "tags" {
