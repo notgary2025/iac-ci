@@ -1,0 +1,35 @@
+# hub-lambda-exec role — assumed by iac-ci Lambdas to perform cross-account AssumeRole
+
+resource "aws_iam_role" "hub_lambda_exec" {
+  name = "${var.role_prefix}-hub-lambda-exec"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = "sts:AssumeRole"
+      Principal = {
+        Service = "lambda.amazonaws.com"
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "hub_lambda_exec" {
+  name = "${var.role_prefix}-hub-lambda-exec-policy"
+  role = aws_iam_role.hub_lambda_exec.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["sts:AssumeRole"]
+      Resource = "arn:aws:iam::*:role/${var.role_prefix}-executor-*"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "hub_lambda_exec_basic" {
+  role       = aws_iam_role.hub_lambda_exec.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
