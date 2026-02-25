@@ -68,14 +68,21 @@ resource "aws_iam_role_policy" "lambda" {
         Action   = ["dynamodb:Query"]
         Resource = var.order_events_table_arn
       }] : [],
-      var.done_bucket_arn != "" ? [{
-        Effect = "Allow"
-        Action = [
-          "s3:GetObject",
-          "s3:HeadObject",
-        ]
-        Resource = "${var.done_bucket_arn}/*"
-      }] : [],
+      var.done_bucket_arn != "" ? [
+        {
+          Effect = "Allow"
+          Action = [
+            "s3:GetObject",
+            "s3:HeadObject",
+          ]
+          Resource = "${var.done_bucket_arn}/*"
+        },
+        {
+          Effect   = "Allow"
+          Action   = ["s3:ListBucket"]
+          Resource = var.done_bucket_arn
+        },
+      ] : [],
       var.engine_init_lambda_arn != "" ? [{
         Effect   = "Allow"
         Action   = ["lambda:InvokeFunction"]

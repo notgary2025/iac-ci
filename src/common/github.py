@@ -108,6 +108,24 @@ class GitHubClient:
                 deleted += 1
         return deleted
 
+    def get_pr_changed_files(self, repo: str, pr_number: int) -> list[dict]:
+        """Fetch all changed files for a PR (paginated).
+
+        Returns list of file dicts with 'filename', 'status', etc.
+        """
+        url = f"{GITHUB_API}/repos/{repo}/pulls/{pr_number}/files"
+        files = []
+        page = 1
+        while True:
+            resp = self.session.get(url, params={"page": page, "per_page": 100})
+            resp.raise_for_status()
+            batch = resp.json()
+            if not batch:
+                break
+            files.extend(batch)
+            page += 1
+        return files
+
     def get_pr_head_sha(self, repo: str, pr_number: int) -> str:
         """Get the HEAD commit SHA for a PR."""
         url = f"{GITHUB_API}/repos/{repo}/pulls/{pr_number}"

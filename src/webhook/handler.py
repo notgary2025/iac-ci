@@ -124,6 +124,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
             "aws_default_region": settings.aws_default_region,
             "assume_role_arn": settings.assume_role_arn,
             "jwt_secret_ssm_path": settings.jwt_secret_ssm_path,
+            "ssm_infracost_api_key": settings.ssm_infracost_api_key,
         },
     }
 

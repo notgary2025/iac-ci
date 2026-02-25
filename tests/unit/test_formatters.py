@@ -23,31 +23,37 @@ class TestTfPlanFormatter:
             },
         }
         result = TfPlanFormatter().format(event)
+        assert "### 3\ufe0f\u20e3 Plan" in result
         assert "3 to add" in result
         assert "1 to change" in result
         assert "0 to destroy" in result
         assert "<details>" in result
+        assert "```diff" in result
 
     def test_no_changes(self):
         event = {"status": "no_changes", "data": {}}
         result = TfPlanFormatter().format(event)
-        assert "No changes" in result
+        assert "no changes" in result
+        assert "### 3\ufe0f\u20e3 Plan" in result
 
     def test_error(self):
         event = {"status": "error", "data": {}}
         result = TfPlanFormatter().format(event)
-        assert "Error" in result
+        assert "`error`" in result
+        assert "### 3\ufe0f\u20e3 Plan" in result
 
 
 class TestTfFmtFormatter:
     def test_pass(self):
         event = {"status": "pass", "data": {}}
         result = TfFmtFormatter().format(event)
-        assert "formatted correctly" in result
+        assert "### 1\ufe0f\u20e3 Format Check" in result
+        assert "`pass`" in result
 
     def test_fail(self):
         event = {"status": "fail", "data": {"files": ["main.tf", "vars.tf"]}}
         result = TfFmtFormatter().format(event)
+        assert "### 1\ufe0f\u20e3 Format Check" in result
         assert "2 file(s)" in result
         assert "`main.tf`" in result
 
@@ -56,18 +62,21 @@ class TestTfValidateFormatter:
     def test_pass(self):
         event = {"status": "pass", "data": {}}
         result = TfValidateFormatter().format(event)
-        assert "valid" in result
+        assert "### 2\ufe0f\u20e3 Validate" in result
+        assert "Configuration is valid" in result
 
     def test_fail(self):
         event = {"status": "fail", "data": {"errors": ["missing var", "bad ref"]}}
         result = TfValidateFormatter().format(event)
-        assert "2 error(s)" in result
+        assert "### 2\ufe0f\u20e3 Validate" in result
+        assert "2 validation error(s)" in result
 
 
 class TestTfsecFormatter:
     def test_pass(self):
         event = {"status": "pass", "data": {}}
         result = TfsecFormatter().format(event)
+        assert "### 4\ufe0f\u20e3 Security Scan" in result
         assert "No issues" in result
 
     def test_findings(self):
@@ -83,9 +92,11 @@ class TestTfsecFormatter:
             },
         }
         result = TfsecFormatter().format(event)
+        assert "### 4\ufe0f\u20e3 Security Scan" in result
         assert "2 HIGH" in result
         assert "1 MEDIUM" in result
         assert "AWS001" in result
+        assert "<details>" in result
 
 
 class TestInfracostFormatter:
@@ -95,11 +106,26 @@ class TestInfracostFormatter:
             "data": {"monthly_cost": "142.50"},
         }
         result = InfracostFormatter().format(event)
+        assert "### 5\ufe0f\u20e3 Cost Analysis" in result
+        assert "$142.50/mo" in result
+
+    def test_success_with_diff(self):
+        event = {
+            "status": "success",
+            "data": {
+                "monthly_cost": "142.50",
+                "diff_b64": b64_encode("Monthly cost: $142.50"),
+            },
+        }
+        result = InfracostFormatter().format(event)
+        assert "### 5\ufe0f\u20e3 Cost Analysis" in result
+        assert "<details>" in result
         assert "$142.50/mo" in result
 
     def test_error(self):
         event = {"status": "error", "data": {}}
         result = InfracostFormatter().format(event)
+        assert "### 5\ufe0f\u20e3 Cost Analysis" in result
         assert "Error" in result
 
 

@@ -83,7 +83,7 @@ class TestBuildJobPayload:
         )
         d = payload.to_dict()
         assert "orders" in d
-        assert d["orders"][0]["cmds"][1] == "tofu init -no-color"
+        assert any(c == "tofu init -no-color" for c in d["orders"][0]["cmds"])
 
 
 class TestBuildPipelinePayload:

@@ -17,9 +17,7 @@ def read_events(trace_id: str, table_name: str = os.environ.get("ORDER_EVENTS_TA
 
     grouped: dict[str, list[dict]] = {}
     for ev in raw_events:
-        # SK format is "order_name:epoch"
-        sk = ev.get("sk", "")
-        order_name = sk.rsplit(":", 1)[0] if ":" in sk else ev.get("order_name", "_unknown")
+        order_name = ev.get("order_name", "_unknown")
         grouped.setdefault(order_name, []).append(ev)
 
     return grouped

@@ -17,7 +17,10 @@ class TestResolvePlan:
         fc = FolderConfig(tf_runtime="tofu:1.8", timeout=300)
         result = resolve_plan(fc)
         assert "_emit.py" in result.cmds[0]  # emit setup command
-        assert result.cmds[1] == "tofu init -no-color"
+        assert any("tofu" in c and "tar" in c for c in result.cmds)  # tofu install
+        assert any("tfsec-linux-amd64" in c for c in result.cmds)  # tfsec install
+        assert any("infracost-linux-amd64" in c for c in result.cmds)  # infracost install
+        assert any(c == "tofu init -no-color" for c in result.cmds)
         assert any("tofu plan -out=plan.out -no-color" in c for c in result.cmds)
         assert "tfsec" in result.cmds[-3]
         assert "infracost" in result.cmds[-2]
@@ -29,7 +32,8 @@ class TestResolvePlan:
         fc = FolderConfig(tf_runtime="terraform:1.5", timeout=600)
         result = resolve_plan(fc)
         assert "_emit.py" in result.cmds[0]
-        assert result.cmds[1] == "terraform init -no-color"
+        assert any("hashicorp.com/terraform" in c for c in result.cmds)  # terraform install
+        assert any(c == "terraform init -no-color" for c in result.cmds)
         assert result.timeout == 600
 
 
@@ -37,10 +41,9 @@ class TestResolveApply:
     def test_basic(self):
         fc = FolderConfig(tf_runtime="tofu:1.8")
         result = resolve_apply(fc)
-        assert result.cmds == [
-            "tofu init -no-color",
-            "tofu apply -auto-approve -no-color",
-        ]
+        assert any("tofu" in c and "tar" in c for c in result.cmds)  # tofu install
+        assert "tofu init -no-color" in result.cmds
+        assert "tofu apply -auto-approve -no-color" in result.cmds
         assert result.execution_target == "codebuild"
 
 

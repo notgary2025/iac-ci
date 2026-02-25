@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
+from src.common.github import GitHubClient
 from src.common.logging import get_logger
 from src.common.ssm import get_github_token
 from src.command.validator import ValidationError, validate_command
@@ -80,9 +81,16 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         if action == "pipeline":
             folders = global_config.pipelines.get(pipeline_name, [])
 
-        # Resolve -all flag: list all folders with .iac_ci/config.yaml
+        # Resolve -all flag: list folders with .iac_ci/config.yaml
         if all_flag:
-            folders = _discover_all_folders(clone_dir)
+            if event.get("auto_plan"):
+                # Auto-plan on PR push: only plan folders with changed files
+                folders = _discover_changed_folders(
+                    clone_dir, repo_name, pr_number, token
+                )
+            else:
+                # Explicit -all flag: plan every folder
+                folders = _discover_all_folders(clone_dir)
             all_flag = False  # resolved to concrete folders
 
         # Load per-folder configs
@@ -120,6 +128,10 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
                 commit_hash=commit_hash,
             )
         else:
+            ssm_paths = []
+            if settings.get("ssm_infracost_api_key"):
+                ssm_paths.append(settings["ssm_infracost_api_key"])
+
             payload = build_job_payload(
                 action=action,
                 folders=folders,
@@ -130,6 +142,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
                 issue_number=issue_number,
                 git_token_location=git_token_location,
                 username=username,
+                ssm_paths=ssm_paths or None,
                 commit_hash=commit_hash,
             )
 
@@ -156,6 +169,36 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     finally:
         if clone_dir:
             cleanup_clone(clone_dir)
+
+
+def _discover_changed_folders(
+    clone_dir: str, repo_name: str, pr_number: int, token: str
+) -> list[str]:
+    """Find folders with .iac_ci/config.yaml that contain changed files in the PR."""
+    all_config_folders = set(_discover_all_folders(clone_dir))
+
+    gh = GitHubClient(token)
+    changed_files = gh.get_pr_changed_files(repo_name, pr_number)
+
+    # Extract directories from changed files, normalize .iac_ci paths
+    changed_dirs = set()
+    for f in changed_files:
+        path = f["filename"]
+        if "/" in path:
+            dir_path = "/".join(path.split("/")[:-1])
+            # Strip /.iac_ci suffix if present
+            if "/.iac_ci" in dir_path:
+                dir_path = dir_path.split("/.iac_ci")[0]
+            changed_dirs.add(dir_path)
+
+    # Match: find config folders that contain changed directories
+    affected = set()
+    for d in changed_dirs:
+        for folder in all_config_folders:
+            if d == folder or d.startswith(folder + "/"):
+                affected.add(folder)
+
+    return sorted(affected)
 
 
 def _discover_all_folders(clone_dir: str) -> list[str]:

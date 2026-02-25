@@ -15,7 +15,7 @@ from src.render.formatters.cost_report import CostReportFormatter
 from src.render.formatters.drift import DriftFormatter
 from src.render.formatters.infracost import InfracostFormatter
 from src.render.formatters.summary import SummaryFormatter
-from src.render.formatters.tf_fmt import TfFmtFormatter
+from src.render.formatters.tf_init import TfInitFormatter
 from src.render.formatters.tf_plan import TfPlanFormatter
 from src.render.formatters.tf_validate import TfValidateFormatter
 from src.render.formatters.tfsec import TfsecFormatter
@@ -25,7 +25,7 @@ logger = get_logger(__name__)
 # Formatter registry
 FORMATTERS = {
     "tf_plan": TfPlanFormatter(),
-    "tf_fmt": TfFmtFormatter(),
+    "tf_init": TfInitFormatter(),
     "tf_validate": TfValidateFormatter(),
     "tfsec": TfsecFormatter(),
     "infracost": InfracostFormatter(),
@@ -34,7 +34,7 @@ FORMATTERS = {
 }
 
 # Order in which event types are rendered
-RENDER_ORDER = ["tf_fmt", "tf_validate", "tf_plan", "tfsec", "infracost", "drift", "cost_report"]
+RENDER_ORDER = ["tf_init", "tf_validate", "tf_plan", "tfsec", "infracost", "drift", "cost_report"]
 
 
 def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
@@ -64,7 +64,7 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         if order_name == "_job":
             continue
 
-        section_lines = [f"### `{order_name}`", ""]
+        section_lines = [f"### `{order_name}`"]
         order_summary = {"order_name": order_name, "status": "success"}
 
         for event_type in RENDER_ORDER:
@@ -74,8 +74,8 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
 
             formatter = FORMATTERS.get(event_type)
             if formatter:
-                section_lines.append(formatter.format(ev))
                 section_lines.append("")
+                section_lines.append(formatter.format(ev))
 
             # Extract summary data for plan events
             if event_type == "tf_plan":
@@ -91,13 +91,8 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     # Build full comment
     parts = []
 
-    # Status header
-    if done_status == "succeeded":
-        parts.append(f"## &#x2705; {action.capitalize()} Succeeded")
-    elif done_status == "failed":
-        parts.append(f"## &#x274C; {action.capitalize()} Failed")
-    else:
-        parts.append(f"## {action.capitalize()} Complete ({done_status})")
+    # Header
+    parts.append(f"## 🏗️ {action.capitalize()}")
 
     parts.append("")
 
@@ -117,6 +112,27 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         parts.append(section)
         parts.append("---")
         parts.append("")
+
+    # CI Details footer
+    ci_parts = ["## CI Details"]
+    head_sha = webhook_info.get("head_sha", "")
+    if head_sha:
+        ci_parts.append(f"+ `{head_sha[:7]}`")
+    sfn_arn = event.get("step_function_execution_arn", "")
+    if sfn_arn:
+        # Extract region from ARN: arn:aws:states:REGION:ACCOUNT:...
+        arn_parts = sfn_arn.split(":")
+        region = arn_parts[3] if len(arn_parts) > 3 else "us-east-1"
+        sfn_url = f"https://{region}.console.aws.amazon.com/states/home?region={region}#/executions/details/{sfn_arn}"
+        ci_parts.append(f"+ [ci pipeline]({sfn_url})")
+    if done_status == "succeeded":
+        ci_parts.append("+ ✅ SUCCESS")
+    elif done_status == "failed":
+        ci_parts.append("+ ❌ FAILED")
+    else:
+        ci_parts.append(f"+ {done_status.upper()}")
+    parts.append("\n".join(ci_parts))
+    parts.append("")
 
     # Search tag for idempotent upsert
     tag = generate_search_tag(repo_name, target_number)
