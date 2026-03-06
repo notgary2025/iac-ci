@@ -256,8 +256,13 @@ def resolve_drift(folder_config: FolderConfig) -> ResolvedOrder:
 
 
 def resolve_report(folder_config: FolderConfig) -> ResolvedOrder:
-    """Resolve report action — same as plan (full analysis)."""
-    return resolve_plan(folder_config)
+    """Resolve report action — same commands as plan, but runs on Lambda (no CodeBuild)."""
+    order = resolve_plan(folder_config)
+    return ResolvedOrder(
+        cmds=order.cmds,
+        timeout=min(order.timeout, 600),
+        execution_target="lambda",
+    )
 
 
 RESOLVERS = {

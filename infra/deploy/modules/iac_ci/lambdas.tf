@@ -55,6 +55,11 @@ locals {
       timeout     = 30
       description = "Post timeout failure comment"
     }
+    render-test-folders = {
+      handler     = "src.render.test_folders_handler.handler"
+      timeout     = 30
+      description = "Test mode: post resolved folders as PR comment"
+    }
   }
 }
 

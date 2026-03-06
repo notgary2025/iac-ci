@@ -95,7 +95,7 @@ resource "aws_sfn_state_machine" "iac_ci" {
             Next      = "RenderValidationError"
           }
         ]
-        Default = "SubmitToEngine"
+        Default = "RenderTestFolders"
       }
 
       RenderValidationError = {
@@ -104,60 +104,17 @@ resource "aws_sfn_state_machine" "iac_ci" {
         Next     = "Done"
       }
 
-      SubmitToEngine = {
+      # --- Engine states (disabled for test mode) ---
+      # To revert: uncomment engine states below and change
+      # CheckValidation.Default from "RenderTestFolders" to "SubmitToEngine"
+      #
+      # SubmitToEngine → CheckSubmitSuccess → PollForDone → IsDone
+      # → WaitBeforePoll (loop) | RenderPR | RenderTimeout
+      # RenderSubmitError → Done
+
+      RenderTestFolders = {
         Type     = "Task"
-        Resource = local.lambda_arns["submit-to-engine"]
-        Next     = "CheckSubmitSuccess"
-      }
-
-      CheckSubmitSuccess = {
-        Type = "Choice"
-        Choices = [
-          {
-            Variable  = "$.submit_error"
-            IsPresent = true
-            Next      = "RenderSubmitError"
-          }
-        ]
-        Default = "PollForDone"
-      }
-
-      RenderSubmitError = {
-        Type     = "Task"
-        Resource = local.lambda_arns["render-timeout"]
-        Next     = "Done"
-      }
-
-      PollForDone = {
-        Type     = "Task"
-        Resource = local.lambda_arns["poll-done"]
-        Next     = "IsDone"
-      }
-
-      IsDone = {
-        Type = "Choice"
-        Choices = [
-          { Variable = "$.done", BooleanEquals = true, Next = "RenderPR" },
-          { Variable = "$.timed_out", BooleanEquals = true, Next = "RenderTimeout" },
-        ]
-        Default = "WaitBeforePoll"
-      }
-
-      WaitBeforePoll = {
-        Type        = "Wait"
-        SecondsPath = "$.poll_interval"
-        Next        = "PollForDone"
-      }
-
-      RenderPR = {
-        Type     = "Task"
-        Resource = local.lambda_arns["render-pr"]
-        Next     = "Done"
-      }
-
-      RenderTimeout = {
-        Type     = "Task"
-        Resource = local.lambda_arns["render-timeout"]
+        Resource = local.lambda_arns["render-test-folders"]
         Next     = "Done"
       }
 
