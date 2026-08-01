@@ -17,18 +17,45 @@ resource "aws_iam_role" "executor_remote" {
 }
 
 resource "aws_iam_role_policy" "executor_remote" {
-  count = length(var.executor_policy_statements) > 0 ? 1 : 0
-
   name = "${var.role_prefix}-executor-remote-policy"
   role = aws_iam_role.executor_remote.id
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = concat(var.executor_policy_statements, [{
-      Sid      = "DenyInfrastructureMutation"
-      Effect   = "Deny"
-      Action   = ["iam:*", "cloudformation:*", "ec2:Run*", "ec2:Terminate*", "ec2:Create*", "ec2:Delete*", "s3:Delete*", "s3:PutBucket*", "dynamodb:Delete*", "dynamodb:Update*", "dynamodb:PutItem"]
-      Resource = "*"
-    }])
+    Statement = [
+      {
+        Sid      = "TerraformStateReadWrite"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = "${var.state_bucket_arn}/*"
+      },
+      {
+        Sid      = "TerraformStateList"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = var.state_bucket_arn
+      },
+      {
+        Sid      = "TerraformLockReadWrite"
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem", "dynamodb:DescribeTable"]
+        Resource = var.lock_table_arn
+      },
+      {
+        Sid    = "DenyInfrastructureMutationOutsideStateAndLock"
+        Effect = "Deny"
+        Action = ["iam:*", "cloudformation:*", "ec2:Run*", "ec2:Terminate*", "ec2:Create*", "ec2:Delete*", "ec2:Modify*", "s3:CreateBucket", "s3:DeleteBucket", "s3:PutBucket*", "dynamodb:CreateTable", "dynamodb:DeleteTable", "dynamodb:UpdateTable"]
+        NotResource = [
+          var.state_bucket_arn,
+          "${var.state_bucket_arn}/*",
+          var.lock_table_arn,
+        ]
+      },
+    ]
   })
+}
+
+resource "aws_iam_role_policy_attachment" "executor_remote_read_only" {
+  role       = aws_iam_role.executor_remote.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
 }

@@ -39,6 +39,7 @@ module "iac_ci" {
   engine_init_lambda_arn       = var.engine_init_lambda_arn
   tmp_bucket_name              = var.tmp_bucket_name
   tmp_bucket_arn               = var.tmp_bucket_arn
+  done_bucket_arn              = var.done_bucket_arn
   run_folder_state_machine_arn = module.run_folder.state_machine_arn
   assume_role_arns             = [module.hub_setup.executor_local_role_arn]
 }

@@ -8,10 +8,14 @@ variable "hub_lambda_exec_role_arn" {
   type        = string
 }
 
-variable "executor_policy_statements" {
-  description = "IAM policy statements for the executor-remote role"
-  type        = list(any)
-  default     = []
+variable "state_bucket_arn" {
+  description = "ARN of the target account Terraform state bucket"
+  type        = string
+}
+
+variable "lock_table_arn" {
+  description = "ARN of the target account Terraform state lock table"
+  type        = string
 }
 
 variable "external_id" {

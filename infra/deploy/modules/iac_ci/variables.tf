@@ -28,6 +28,7 @@ variable "assume_role_arns" {
 }
 variable "tmp_bucket_name" { type = string }
 variable "tmp_bucket_arn" { type = string }
+variable "done_bucket_arn" { type = string }
 variable "run_folder_state_machine_arn" { type = string }
 variable "log_retention_days" {
   description = "CloudWatch log retention for all iac-ci workloads"
