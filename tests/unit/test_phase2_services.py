@@ -1,0 +1,93 @@
+"""Behavior tests for safe resolution, bounded artifact reads, and render cleanup."""
+from io import BytesIO
+from types import SimpleNamespace
+
+import pytest
+
+from src.core.errors import LockHeldError
+from src.platform.aws import s3
+from src.services.render import handler as render
+from src.services.resolve import validate_and_resolve as resolve
+
+
+def _safe_event():
+    return {
+        "action": "plan", "folders": ["infra/a"], "all_flag": False,
+        "webhook_info": {"repo_name": "org/repo", "trigger_id": "trigger", "pr_number": 7},
+        "settings": {"folder_configs": {"infra/a": {"account_alias": "target"}}, "upstream_urls": {"tofu": "https://example/tofu"}},
+    }
+
+
+def test_resolve_consumes_parse_preserved_settings_contract_and_builds_inner_map_item(monkeypatch):
+    monkeypatch.setenv("LOCKS_TABLE_NAME", "locks")
+    monkeypatch.setattr(resolve.boto3, "resource", lambda *_: SimpleNamespace(Table=lambda _: object()))
+    monkeypatch.setattr(resolve.run_lock, "acquire", lambda *_: None)
+    result = resolve.handler(_safe_event(), None)
+    item = result["map_items"][0]
+    assert item["action"] == "plan" and item["folder_config"]["account_alias"] == "target"
+    assert item["upstream_urls"] == {"tofu": "https://example/tofu"}
+
+
+def test_resolve_held_lock_is_skipped_with_reply(monkeypatch):
+    monkeypatch.setenv("LOCKS_TABLE_NAME", "locks")
+    monkeypatch.setattr(resolve.boto3, "resource", lambda *_: SimpleNamespace(Table=lambda _: object()))
+    monkeypatch.setattr(resolve.run_lock, "acquire", lambda *_: (_ for _ in ()).throw(LockHeldError("run already in progress (exec other)")))
+    result = resolve.handler(_safe_event(), None)
+    assert result["map_items"] == []
+    assert result["skipped"] == [{"folder": "infra/a", "status": "in_progress", "reply": "Run already in progress (exec other)."}]
+
+
+def test_resolve_rejects_tampered_apply():
+    event = _safe_event(); event["action"] = "apply"
+    with pytest.raises(ValueError, match="unsafe"):
+        resolve.handler(event, None)
+
+
+class _S3:
+    def list_objects_v2(self, **_): return {"Contents": [{"Key": "run/ok.txt", "Size": 2}, {"Key": "run/big.txt", "Size": 9}, {"Key": "run/bad.bin", "Size": 2}]}
+    def get_object(self, Bucket, Key):
+        if Key.endswith("bad.bin"): return {"ContentType": "image/png", "Body": BytesIO(b"xx")}
+        return {"ContentType": "text/plain; charset=utf-8", "Body": BytesIO(b"ok")}
+
+
+def test_list_text_prefix_allows_text_and_rejects_size_and_content_type(monkeypatch):
+    monkeypatch.setattr(s3.boto3, "client", lambda *_: _S3())
+    assert s3.list_text_prefix("tmp", "run/", 4, frozenset({"text/plain", "application/json"})) == {"ok.txt": "ok", "big.txt": "[artifact rejected: exceeds size limit]", "bad.bin": "[artifact rejected: unsupported content type]"}
+
+
+def _render_event():
+    return {"webhook_info": {"repo_name": "org/repo", "pr_number": 7}, "settings": {"ssm_iac_ci_github_token": "/token"}, "outcomes": [{"folder": "good", "execution_id": "one", "succeeded": True}, {"folder": "bad", "execution_id": "two", "status": "infrastructure_error", "error": "engine"}]}
+
+
+@pytest.mark.parametrize("failing", [False, True])
+def test_render_releases_each_launched_lock_on_success_and_comment_failure(monkeypatch, failing):
+    monkeypatch.setenv("LOCKS_TABLE_NAME", "locks"); monkeypatch.setenv("TMP_BUCKET_NAME", "tmp")
+    monkeypatch.setattr(render.boto3, "client", lambda *_: SimpleNamespace(get_parameter=lambda **_: {"Parameter": {"Value": "token"}}))
+    monkeypatch.setattr(render.boto3, "resource", lambda *_: SimpleNamespace(Table=lambda _: object()))
+    monkeypatch.setattr(render, "list_text_prefix", lambda *_: {})
+    monkeypatch.setattr(render, "GitHubClient", lambda _: object())
+    calls = []
+    monkeypatch.setattr(render.run_lock, "release", lambda _, __, folder, execution_id: calls.append((folder, execution_id)))
+    def upsert(*args):
+        if failing and args[-1] == "folder-good": raise RuntimeError("github down")
+        return 1
+    monkeypatch.setattr(render, "_upsert", upsert)
+    if failing:
+        with pytest.raises(RuntimeError, match="github"):
+            render.handler(_render_event(), None)
+        assert calls == [("good", "one")]
+    else:
+        render.handler(_render_event(), None)
+        assert calls == [("good", "one"), ("bad", "two")]
+
+
+def test_render_upserts_disabled_notice_and_cleans_duplicate_tags(monkeypatch):
+    class Client:
+        def find_comments_by_tag(self, *_): return [1, 2]
+        def delete_comment(self, *args): deleted.append(args[-1])
+        def upsert_comment(self, *args): bodies.append(args[2]); return 1
+    deleted, bodies = [], []
+    monkeypatch.setattr(render.boto3, "client", lambda *_: SimpleNamespace(get_parameter=lambda **_: {"Parameter": {"Value": "token"}}))
+    monkeypatch.setattr(render, "GitHubClient", lambda _: Client())
+    result = render.handler({"webhook_info": {"repo_name": "org/repo", "pr_number": 7}, "settings": {"ssm_iac_ci_github_token": "/token"}, "disabled_action": "apply"}, None)
+    assert result["rendered"] and deleted == [2] and "Apply disabled" in bodies[0]

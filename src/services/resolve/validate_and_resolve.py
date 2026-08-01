@@ -9,7 +9,7 @@ import boto3
 
 from src.core.errors import LockHeldError
 from src.core.models import FolderConfig
-from src.domain.accounts.budget import compute_budget
+from src.domain.accounts.budget import default_budget_for_action
 from src.domain.engine.execution_id import compose_execution_id
 from src.domain.locks import run_lock
 
@@ -17,7 +17,8 @@ _SAFE_ACTIONS = frozenset({"plan", "drift", "validate", "report"})
 
 
 def _folder_configs(event: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    configs = event.get("folder_configs")
+    # ParseCommand preserves the configuration prepared by webhook/settings resolution.
+    configs = event.get("folder_configs", event.get("settings", {}).get("folder_configs"))
     if not isinstance(configs, dict):
         raise ValueError("folder_configs must be an object prepared by configuration resolution")
     return configs
@@ -29,7 +30,7 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     if action not in _SAFE_ACTIONS:
         raise ValueError(f"unsafe action: {action}")
     repo = event["webhook_info"]["repo_name"]
-    requested = event["folders"]
+    requested = event.get("folders", [])
     if not isinstance(requested, list) or not all(isinstance(folder, str) for folder in requested):
         raise ValueError("folders must be a list of strings")
     configs = _folder_configs(event)
@@ -39,7 +40,9 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     run_id = event.get("run_id")
     if not isinstance(run_id, str) or not run_id:
         run_id = f"{event['webhook_info']['trigger_id']}-{event['webhook_info']['pr_number']}"
-    budget = compute_budget(30, 30, 180, 900, 60, 30)
+    upstream_urls = event.get("upstream_urls", event.get("settings", {}).get("upstream_urls"))
+    if not isinstance(upstream_urls, dict) or not all(isinstance(value, str) for value in upstream_urls.values()):
+        raise ValueError("upstream_urls must be an object prepared by configuration resolution")
     table = boto3.resource("dynamodb").Table(os.environ["LOCKS_TABLE_NAME"])
     now = int(time.time())
     items: list[dict[str, Any]] = []
@@ -49,11 +52,12 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
         if not isinstance(raw, dict):
             raise ValueError(f"missing folder config for {folder}")
         config = FolderConfig(**raw)
+        budget = default_budget_for_action(action, config.timeout)
         execution_id = compose_execution_id(run_id, folder, 1)
         try:
             run_lock.acquire(table, repo, folder, execution_id, now, budget)
         except LockHeldError as error:
             skipped.append({"folder": folder, "status": "in_progress", "reply": run_lock.in_progress_reply(str(error).removeprefix("run already in progress (exec ").removesuffix(")"))})
             continue
-        items.append({"run_id": run_id, "folder": folder, "action": action, "attempt": 1, "budget": budget, "folder_config": raw, "upstream_urls": event["upstream_urls"]})
+        items.append({"run_id": run_id, "folder": folder, "action": action, "attempt": 1, "budget": budget, "folder_config": raw, "upstream_urls": upstream_urls, "execution_id": execution_id})
     return {**event, "run_id": run_id, "map_items": items, "skipped": skipped}

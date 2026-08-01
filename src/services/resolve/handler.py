@@ -64,4 +64,9 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         "all_flag": cmd.all_flag,
     }
 
+    # Preserve the prepared execution contract; parsing only owns command grammar.
+    for field in ("folder_configs", "upstream_urls"):
+        if field in event:
+            result[field] = event[field]
+
     return result

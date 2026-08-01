@@ -4,6 +4,7 @@ import os
 from typing import Any
 import boto3
 from src.domain.locks import run_lock
+from src.domain.engine.artifact_limits import ALLOWED_ARTIFACT_CONTENT_TYPES, MAX_ARTIFACT_BYTES
 from src.domain.formatters.artifacts import folder_comment, summary
 from src.platform.aws.s3 import list_text_prefix
 from src.platform.github.client import GitHubClient, generate_search_tag
@@ -13,6 +14,14 @@ def _upsert(client: GitHubClient, repo: str, pr: int, body: str, suffix: str) ->
     matches = client.find_comments_by_tag(repo, pr, tag)
     for comment_id in matches[1:]: client.delete_comment(repo, comment_id)
     return client.upsert_comment(repo, pr, f"{body}\n\n<!-- {tag} -->", tag)
+
+
+def _outcome(raw: dict[str, Any]) -> dict[str, Any]:
+    """Normalize a nested execution result into the renderer's bounded contract."""
+    output = raw.get("output", raw)
+    if not isinstance(output, dict):
+        return {"folder": raw.get("folder", "unknown"), "status": "infrastructure_error", "error": "inner execution returned invalid output"}
+    return {**output, "folder": raw.get("folder", output.get("folder", "unknown")), "execution_id": raw.get("execution_id", output.get("exec_id", output.get("execution_id")))}
 
 def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     webhook = event["webhook_info"]
@@ -24,14 +33,17 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
         action = event["disabled_action"]
         _upsert(client, repo, pr, f"## {action.title()} disabled\n\nThis action is permanently disabled.", f"disabled-{action}")
         return {**event, "rendered": True}
-    outcomes = [*event.get("outcomes", []), *event.get("skipped", [])]
+    outcomes = [_outcome(item) for item in event.get("outcomes", [])] + list(event.get("skipped", []))
     table = boto3.resource("dynamodb").Table(os.environ["LOCKS_TABLE_NAME"])
-    for outcome in event.get("outcomes", []):
+    for outcome in outcomes:
         folder = outcome["folder"]
-        artifacts = list_text_prefix(os.environ["TMP_BUCKET_NAME"], f"{outcome.get('execution_id', outcome.get('exec_id', ''))}/")
-        _upsert(client, repo, pr, folder_comment(folder, outcome, artifacts), f"folder-{folder}")
         execution_id = outcome.get("execution_id", outcome.get("exec_id"))
-        if isinstance(execution_id, str) and execution_id:
-            run_lock.release(table, repo, folder, execution_id)
+        try:
+            artifacts = list_text_prefix(os.environ["TMP_BUCKET_NAME"], f"{execution_id}/", MAX_ARTIFACT_BYTES, ALLOWED_ARTIFACT_CONTENT_TYPES) if isinstance(execution_id, str) and execution_id else {}
+            _upsert(client, repo, pr, folder_comment(folder, outcome, artifacts), f"folder-{folder}")
+        finally:
+            # Locks are owned by launched map items only; skipped locks belong to another run.
+            if isinstance(execution_id, str) and execution_id:
+                run_lock.release(table, repo, folder, execution_id)
     _upsert(client, repo, pr, summary(outcomes), "summary")
     return {**event, "rendered": True}

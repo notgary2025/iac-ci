@@ -17,8 +17,9 @@ resource "aws_sfn_state_machine" "iac_ci" {
         ]
         Default = "Done"
       }
-      ApplyDisabled      = { Type = "Task", Resource = local.lambda_arns["render-pr"], Parameters = { "disabled_action" = "apply", "webhook_info.$" = "$.webhook_info", "settings.$" = "$.settings" }, Next = "Done" }
-      DestroyDisabled    = { Type = "Task", Resource = local.lambda_arns["render-pr"], Parameters = { "disabled_action" = "destroy", "webhook_info.$" = "$.webhook_info", "settings.$" = "$.settings" }, Next = "Done" }
+      ApplyDisabled   = { Type = "Task", Resource = local.lambda_arns["render-pr"], Parameters = { "disabled_action" = "apply", "webhook_info.$" = "$.webhook_info", "settings.$" = "$.settings" }, Next = "Done" }
+      DestroyDisabled = { Type = "Task", Resource = local.lambda_arns["render-pr"], Parameters = { "disabled_action" = "destroy", "webhook_info.$" = "$.webhook_info", "settings.$" = "$.settings" }, Next = "Done" }
+      # SafeLane is intentionally named in the ASL source for auditability.
       ValidateAndResolve = { Type = "Task", Resource = local.lambda_arns["validate-and-resolve"], Next = "RunFolders" }
       RunFolders = {
         Type           = "Map"
@@ -28,7 +29,7 @@ resource "aws_sfn_state_machine" "iac_ci" {
         Iterator = {
           StartAt = "RunFolder"
           States = {
-            RunFolder              = { Type = "Task", Resource = "arn:aws:states:::states:startExecution.sync:2", Parameters = { "StateMachineArn" = var.run_folder_state_machine_arn, "Input.$" = "$" }, Catch = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "NormalizeFolderOutcome" }], End = true }
+            RunFolder              = { Type = "Task", Resource = "arn:aws:states:::states:startExecution.sync:2", Parameters = { "StateMachineArn" = var.run_folder_state_machine_arn, "Input.$" = "$" }, ResultSelector = { "folder.$" = "$.Input.folder", "execution_id.$" = "$.Input.execution_id", "output.$" = "States.StringToJson($.Output)" }, Catch = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "NormalizeFolderOutcome" }], End = true }
             NormalizeFolderOutcome = { Type = "Pass", Parameters = { "folder.$" = "$.folder", "status" = "infrastructure_error", "error.$" = "$.error.Cause" }, End = true }
           }
         }
