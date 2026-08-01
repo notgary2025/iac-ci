@@ -64,5 +64,5 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
         except LockHeldError as error:
             skipped.append({"folder": folder, "status": "in_progress", "reply": run_lock.in_progress_reply(str(error).removeprefix("run already in progress (exec ").removesuffix(")"))})
             continue
-        items.append({"run_id": run_id, "folder": folder, "action": action, "attempt": 1, "budget": budget, "folder_config": raw, "upstream_urls": upstream_urls, "execution_id": execution_id})
+        items.append({"run_id": run_id, "folder": folder, "action": action, "attempt": 0, "budget": budget, "folder_config": raw, "upstream_urls": upstream_urls, "execution_id": execution_id})
     return {**event, "run_id": run_id, "map_items": items, "skipped": skipped}
