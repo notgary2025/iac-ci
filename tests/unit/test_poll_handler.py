@@ -20,10 +20,10 @@ BASE_EVENT = {
 class TestPollHandlerDoneDetection:
     """Test detection of done file in S3."""
 
-    @patch("src.poll.handler.get_json")
+    @patch("src.services._legacy.poll.handler.get_json")
     def test_returns_done_true_when_marker_exists(self, mock_get_json):
         """Returns done=True when S3 marker exists."""
-        from src.poll.handler import handler
+        from src.services._legacy.poll.handler import handler
 
         mock_get_json.return_value = {"status": "succeeded", "summary": {"succeeded": 1}}
         event = {**BASE_EVENT, "submit_time": int(time.time())}
@@ -34,10 +34,10 @@ class TestPollHandlerDoneDetection:
         assert result["timed_out"] is False
         assert result["done_status"] == "succeeded"
 
-    @patch("src.poll.handler.get_json")
+    @patch("src.services._legacy.poll.handler.get_json")
     def test_returns_done_false_when_no_marker(self, mock_get_json):
         """Returns done=False when S3 marker missing."""
-        from src.poll.handler import handler
+        from src.services._legacy.poll.handler import handler
 
         mock_get_json.return_value = None
         event = {**BASE_EVENT, "submit_time": int(time.time())}
@@ -47,10 +47,10 @@ class TestPollHandlerDoneDetection:
         assert result["done"] is False
         assert result["timed_out"] is False
 
-    @patch("src.poll.handler.get_json")
+    @patch("src.services._legacy.poll.handler.get_json")
     def test_preserves_done_summary(self, mock_get_json):
         """Done summary is passed through from S3 content."""
-        from src.poll.handler import handler
+        from src.services._legacy.poll.handler import handler
 
         summary = {"succeeded": 2, "failed": 1, "timed_out": 0}
         mock_get_json.return_value = {"status": "failed", "summary": summary}
@@ -65,10 +65,10 @@ class TestPollHandlerDoneDetection:
 class TestPollHandlerTimeout:
     """Test job timeout detection."""
 
-    @patch("src.poll.handler.get_json")
+    @patch("src.services._legacy.poll.handler.get_json")
     def test_returns_timed_out_when_elapsed_exceeds_timeout(self, mock_get_json):
         """Returns timed_out=True when elapsed > job_timeout."""
-        from src.poll.handler import handler
+        from src.services._legacy.poll.handler import handler
 
         mock_get_json.return_value = None
         event = {
@@ -82,10 +82,10 @@ class TestPollHandlerTimeout:
         assert result["timed_out"] is True
         assert result["done"] is False
 
-    @patch("src.poll.handler.get_json")
+    @patch("src.services._legacy.poll.handler.get_json")
     def test_not_timed_out_when_within_timeout(self, mock_get_json):
         """Returns timed_out=False when within timeout."""
-        from src.poll.handler import handler
+        from src.services._legacy.poll.handler import handler
 
         mock_get_json.return_value = None
         event = {
@@ -98,10 +98,10 @@ class TestPollHandlerTimeout:
 
         assert result["timed_out"] is False
 
-    @patch("src.poll.handler.get_json")
+    @patch("src.services._legacy.poll.handler.get_json")
     def test_sets_submit_time_on_first_poll(self, mock_get_json):
         """submit_time is set when missing (first poll)."""
-        from src.poll.handler import handler
+        from src.services._legacy.poll.handler import handler
 
         mock_get_json.return_value = None
         event = {**BASE_EVENT}  # No submit_time
@@ -120,10 +120,10 @@ class TestPollHandlerTimeout:
 class TestPollHandlerMissingBucket:
     """Test behavior when bucket/key missing."""
 
-    @patch("src.poll.handler.get_json")
+    @patch("src.services._legacy.poll.handler.get_json")
     def test_returns_not_done_when_no_bucket(self, mock_get_json):
         """Returns not done when done_bucket is empty."""
-        from src.poll.handler import handler
+        from src.services._legacy.poll.handler import handler
 
         event = {
             "done_bucket": "",

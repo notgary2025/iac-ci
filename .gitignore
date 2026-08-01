@@ -14,3 +14,6 @@ __pycache__/
 *.tfplan
 backend.tf
 terraform.tfvars
+
+# Local CA certificates used only by Docker test builds behind TLS interception.
+docker/certs/*.crt

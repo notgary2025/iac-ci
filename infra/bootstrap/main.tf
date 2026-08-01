@@ -16,10 +16,10 @@ resource "aws_s3_bucket" "state" {
   bucket = var.state_bucket_name
 
   tags = {
-    Name       = var.state_bucket_name
-    Project    = var.project_name
-    ManagedBy  = "terraform"
-    Purpose    = "terraform-state"
+    Name      = var.state_bucket_name
+    Project   = var.project_name
+    ManagedBy = "terraform"
+    Purpose   = "terraform-state"
   }
 }
 

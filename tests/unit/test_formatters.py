@@ -2,15 +2,15 @@
 
 import pytest
 
-from src.common.serialization import b64_encode
-from src.render.formatters.tf_plan import TfPlanFormatter
-from src.render.formatters.tf_fmt import TfFmtFormatter
-from src.render.formatters.tf_validate import TfValidateFormatter
-from src.render.formatters.tfsec import TfsecFormatter
-from src.render.formatters.infracost import InfracostFormatter
-from src.render.formatters.drift import DriftFormatter
-from src.render.formatters.cost_report import CostReportFormatter
-from src.render.formatters.summary import SummaryFormatter
+from src.core.serialization import b64_encode
+from src.domain.formatters.tf_plan import TfPlanFormatter
+from src.domain.formatters.tf_fmt import TfFmtFormatter
+from src.domain.formatters.tf_validate import TfValidateFormatter
+from src.domain.formatters.tfsec import TfsecFormatter
+from src.domain.formatters.infracost import InfracostFormatter
+from src.domain.formatters.drift import DriftFormatter
+from src.domain.formatters.cost_report import CostReportFormatter
+from src.domain.formatters.summary import SummaryFormatter
 
 
 class TestTfPlanFormatter:

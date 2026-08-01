@@ -44,6 +44,27 @@ variable "order_events_table_arn" {
   default     = ""
 }
 
+variable "kms_key_arn" {
+  type    = string
+  default = ""
+}
+variable "package_bucket_name" {
+  type    = string
+  default = ""
+}
+variable "package_bucket_arn" {
+  type    = string
+  default = ""
+}
+variable "tmp_bucket_name" {
+  type    = string
+  default = ""
+}
+variable "tmp_bucket_arn" {
+  type    = string
+  default = ""
+}
+
 variable "done_bucket_name" {
   description = "Name of the engine done S3 bucket"
   type        = string

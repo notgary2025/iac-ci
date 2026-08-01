@@ -1,4 +1,4 @@
-"""Unit tests for src.render.test_folders_handler."""
+"""Unit tests for src.services.render.test_folders_handler."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.render.test_folders_handler import (
+from src.services.render.test_folders_handler import (
     _build_comment,
     _build_command_section,
     _label_command,
@@ -113,8 +113,6 @@ class TestLabelCommand:
             ("tofu plan -out=tfplan -no-color -input=false", "Plan"),
             ("terraform plan -detailed-exitcode -no-color", "Drift check"),
             ("tofu show -json tfplan > plan.json", "Show plan JSON"),
-            ("terraform apply -auto-approve -no-color tfplan", "Apply"),
-            ("tofu destroy -auto-approve -no-color", "Destroy"),
             # tfsec
             ("tfsec . --format json --out /tmp/tfsec.json", "tfsec (JSON)"),
             ("tfsec . --no-color", "tfsec (text)"),
@@ -130,7 +128,7 @@ class TestLabelCommand:
         ],
         ids=[
             "emit_script", "curl_tofu", "curl_terraform", "curl_tfsec", "curl_infracost",
-            "init", "validate", "plan", "drift", "show_json", "apply", "destroy",
+            "init", "validate", "plan", "drift", "show_json",
             "tfsec_json", "tfsec_text", "infracost_json", "infracost_text",
             "emit_post_process",
             "base64_decode", "cost_explorer",
@@ -214,14 +212,12 @@ class TestBuildCommandSection:
             "cmds": [
                 "tofu init -no-color -input=false",
                 "tofu plan -out=tfplan -no-color",
-                "tofu apply -auto-approve -no-color tfplan",
             ],
         }
         result = _build_command_section(1, order)
-        assert "3 commands" in result
+        assert "2 commands" in result
         assert "| 1 | Terraform init |" in result
         assert "| 2 | Plan |" in result
-        assert "| 3 | Apply |" in result
         assert "| # | Label | Command |" in result
         assert "|---|-------|---------|" in result
 
@@ -417,23 +413,21 @@ class TestBuildCommentWithCommands:
                 "timeout": 120,
                 "cmds": [
                     "tofu init -no-color -input=false",
-                    "tofu apply -auto-approve -no-color",
-                ],
+                    ],
             },
         ]
         body = _build_comment(base_event, "tag")
         assert "**Orders:** 2" in body
         assert "3 commands" in body
-        assert "2 commands" in body
+        assert "1 commands" in body
         assert "Write event emitter script" in body
         assert "Terraform init" in body
-        assert "Apply" in body
 
 
 class TestHandler:
-    @patch("src.render.test_folders_handler.get_github_token", return_value="ghp_fake")
-    @patch("src.render.test_folders_handler.GitHubClient")
-    @patch("src.render.test_folders_handler.generate_search_tag")
+    @patch("src.services.render.test_folders_handler.get_github_token", return_value="ghp_fake")
+    @patch("src.services.render.test_folders_handler.GitHubClient")
+    @patch("src.services.render.test_folders_handler.generate_search_tag")
     def test_happy_path(self, mock_tag, mock_gh_cls, mock_token, base_event):
         mock_tag.side_effect = lambda repo, pr, suffix="": f"tag{suffix}"
         mock_gh = MagicMock()
@@ -459,9 +453,9 @@ class TestHandler:
         result = handler(base_event, None)
         assert "render_error" in result
 
-    @patch("src.render.test_folders_handler.get_github_token", return_value="ghp_fake")
-    @patch("src.render.test_folders_handler.GitHubClient")
-    @patch("src.render.test_folders_handler.generate_search_tag")
+    @patch("src.services.render.test_folders_handler.get_github_token", return_value="ghp_fake")
+    @patch("src.services.render.test_folders_handler.GitHubClient")
+    @patch("src.services.render.test_folders_handler.generate_search_tag")
     def test_uses_issue_number_when_no_pr(self, mock_tag, mock_gh_cls, mock_token, base_event):
         base_event["webhook_info"]["pr_number"] = None
         base_event["webhook_info"]["issue_number"] = 7
@@ -475,9 +469,9 @@ class TestHandler:
         mock_gh.delete_and_repost.assert_called_once()
         assert mock_gh.delete_and_repost.call_args[0][1] == 7
 
-    @patch("src.render.test_folders_handler.get_github_token", return_value="ghp_fake")
-    @patch("src.render.test_folders_handler.GitHubClient")
-    @patch("src.render.test_folders_handler.generate_search_tag")
+    @patch("src.services.render.test_folders_handler.get_github_token", return_value="ghp_fake")
+    @patch("src.services.render.test_folders_handler.GitHubClient")
+    @patch("src.services.render.test_folders_handler.generate_search_tag")
     def test_event_passthrough(self, mock_tag, mock_gh_cls, mock_token, base_event):
         """Handler returns the original event fields plus comment_id."""
         mock_tag.side_effect = lambda repo, pr, suffix="": f"tag{suffix}"

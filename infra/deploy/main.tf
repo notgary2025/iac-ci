@@ -13,6 +13,20 @@ module "hub_setup" {
   role_prefix = var.project_name
 }
 
+module "run_folder" {
+  source                  = "./modules/run_folder"
+  project_name            = var.project_name
+  ecr_image_uri           = "${module.ecr.repository_url}:${var.image_tag}"
+  kms_key_arn             = var.kms_key_arn
+  package_bucket_name     = var.package_bucket_name
+  package_bucket_arn      = var.package_bucket_arn
+  done_bucket_name        = var.done_bucket_name
+  done_bucket_arn         = var.done_bucket_arn
+  engine_init_lambda_arn  = var.engine_init_lambda_arn
+  engine_init_lambda_name = var.engine_init_lambda_name
+  tags                    = var.tags
+}
+
 module "iac_ci" {
   source        = "./modules/iac_ci"
   project_name  = var.project_name

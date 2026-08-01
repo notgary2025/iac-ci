@@ -1,0 +1,21 @@
+ENGINE_REPO_PATH := env_var_or_default("ENGINE_REPO_PATH", "../aws-execution-engine")
+install: foundation engine deploy
+    @echo "Foundation, engine, and deploy complete. Follow deferred AWS gates before production use."
+foundation:
+    terraform -chdir=infra/foundation init && terraform -chdir=infra/foundation apply
+engine:
+    @if [ ! -f "{{ENGINE_REPO_PATH}}/justfile" ] || ! just --justfile "{{ENGINE_REPO_PATH}}/justfile" --list >/dev/null 2>&1; then echo "engine justfile not present yet; see deferred gates" >&2; exit 1; fi
+    just --justfile "{{ENGINE_REPO_PATH}}/justfile" install
+deploy:
+    terraform -chdir=infra/deploy init && terraform -chdir=infra/deploy apply
+register-repo:
+    @echo "register-repo is deferred"
+register-account:
+    @echo "register-account is deferred"
+create-webhook:
+    @echo "create-webhook is deferred"
+update: engine deploy
+teardown:
+    terraform -chdir=infra/deploy destroy && terraform -chdir=infra/foundation destroy
+test:
+    cp "{{ENGINE_REPO_PATH}}/aws_exe_sys/common/payload.py" docker/engine_ref/payload.py && docker build --build-arg EXTRA_CA_CERT="{{env_var_or_default('EXTRA_CA_CERT', 'docker/certs/extra-ca.crt.optional')}}" -f docker/Dockerfile.test -t iac-ci-test . && docker run --rm iac-ci-test tests/ -v --tb=short

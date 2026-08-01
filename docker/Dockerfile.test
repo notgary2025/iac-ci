@@ -3,6 +3,13 @@
 FROM public.ecr.aws/lambda/python:3.14
 
 # Install test dependencies
+# EXTRA_CA_CERT defaults to an empty tracked placeholder. Developers behind a TLS
+# interception proxy can override it with a local, ignored certificate file.
+ARG EXTRA_CA_CERT=docker/certs/extra-ca.crt.optional
+COPY ${EXTRA_CA_CERT} /tmp/extra-ca.crt
+RUN if [ -s /tmp/extra-ca.crt ]; then cp /tmp/extra-ca.crt /etc/pki/ca-trust/source/anchors/extra-ca.crt && update-ca-trust extract; fi
+ENV REQUESTS_CA_BUNDLE=/etc/pki/tls/certs/ca-bundle.crt \
+    PIP_CERT=/etc/pki/tls/certs/ca-bundle.crt
 COPY requirements.txt ./
 RUN python3 -m pip install -r requirements.txt --target ${LAMBDA_TASK_ROOT}
 RUN python3 -m pip install pytest
@@ -10,6 +17,10 @@ RUN python3 -m pip install pytest
 # Copy source and tests
 COPY src/ ${LAMBDA_TASK_ROOT}/src/
 COPY tests/ ${LAMBDA_TASK_ROOT}/tests/
+COPY infra/deploy/modules/run_folder/ ${LAMBDA_TASK_ROOT}/infra/deploy/modules/run_folder/
+# Staged by the test recipe from the read-only engine repository; contract tests
+# import this exact implementation rather than reproducing its validation rules.
+COPY docker/engine_ref/payload.py ${LAMBDA_TASK_ROOT}/engine_payload.py
 
 WORKDIR ${LAMBDA_TASK_ROOT}
 

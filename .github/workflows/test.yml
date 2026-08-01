@@ -12,6 +12,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify tracked engine contract reference
+        run: |
+          test -f docker/engine_ref/payload.py
+
       - name: Build test image
         run: |
           docker build -f docker/Dockerfile.test -t iac-ci-test .
