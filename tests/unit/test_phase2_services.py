@@ -13,14 +13,18 @@ from src.services.resolve import validate_and_resolve as resolve
 def _safe_event():
     return {
         "action": "plan", "folders": ["infra/a"], "all_flag": False,
-        "webhook_info": {"repo_name": "org/repo", "trigger_id": "trigger", "pr_number": 7},
-        "settings": {"folder_configs": {"infra/a": {"account_alias": "target"}}, "upstream_urls": {"tofu": "https://example/tofu"}},
+        "webhook_info": {"repo_name": "org/repo", "trigger_id": "trigger", "pr_number": 7, "comment_body": "tf plan infra/a"},
+        "settings": {"git_url": "https://example/repo.git", "ssm_iac_ci_github_token": "/token", "upstream_urls": {"tofu": "https://example/tofu"}},
     }
 
 
 def test_resolve_consumes_parse_preserved_settings_contract_and_builds_inner_map_item(monkeypatch):
     monkeypatch.setenv("LOCKS_TABLE_NAME", "locks")
     monkeypatch.setattr(resolve.boto3, "resource", lambda *_: SimpleNamespace(Table=lambda _: object()))
+    monkeypatch.setattr(resolve.boto3, "client", lambda *_: SimpleNamespace(get_parameter=lambda **_: {"Parameter": {"Value": "token"}}))
+    monkeypatch.setattr(resolve, "shallow_clone", lambda *_args, **_kwargs: "clone")
+    monkeypatch.setattr(resolve, "cleanup_clone", lambda _: None)
+    monkeypatch.setattr(resolve, "resolve_outer_state", lambda *_: {"folder_configs": {"infra/a": {"account_alias": "target"}}, "upstream_urls": {"tofu": "https://example/tofu"}})
     monkeypatch.setattr(resolve.run_lock, "acquire", lambda *_: None)
     result = resolve.handler(_safe_event(), None)
     item = result["map_items"][0]
@@ -31,6 +35,10 @@ def test_resolve_consumes_parse_preserved_settings_contract_and_builds_inner_map
 def test_resolve_held_lock_is_skipped_with_reply(monkeypatch):
     monkeypatch.setenv("LOCKS_TABLE_NAME", "locks")
     monkeypatch.setattr(resolve.boto3, "resource", lambda *_: SimpleNamespace(Table=lambda _: object()))
+    monkeypatch.setattr(resolve.boto3, "client", lambda *_: SimpleNamespace(get_parameter=lambda **_: {"Parameter": {"Value": "token"}}))
+    monkeypatch.setattr(resolve, "shallow_clone", lambda *_args, **_kwargs: "clone")
+    monkeypatch.setattr(resolve, "cleanup_clone", lambda _: None)
+    monkeypatch.setattr(resolve, "resolve_outer_state", lambda *_: {"folder_configs": {"infra/a": {"account_alias": "target"}}, "upstream_urls": {"tofu": "https://example/tofu"}})
     monkeypatch.setattr(resolve.run_lock, "acquire", lambda *_: (_ for _ in ()).throw(LockHeldError("run already in progress (exec other)")))
     result = resolve.handler(_safe_event(), None)
     assert result["map_items"] == []
@@ -41,6 +49,12 @@ def test_resolve_rejects_tampered_apply():
     event = _safe_event(); event["action"] = "apply"
     with pytest.raises(ValueError, match="unsafe"):
         resolve.handler(event, None)
+
+
+def test_legacy_event_data_formatters_are_gone():
+    from pathlib import Path
+    legacy = {"base.py", "cost_report.py", "drift.py", "infracost.py", "summary.py", "tf_fmt.py", "tf_init.py", "tf_plan.py", "tf_validate.py", "tfsec.py"}
+    assert not legacy.intersection(path.name for path in Path("src/domain/formatters").glob("*.py"))
 
 
 class _S3:
@@ -91,3 +105,15 @@ def test_render_upserts_disabled_notice_and_cleans_duplicate_tags(monkeypatch):
     monkeypatch.setattr(render, "GitHubClient", lambda _: Client())
     result = render.handler({"webhook_info": {"repo_name": "org/repo", "pr_number": 7}, "settings": {"ssm_iac_ci_github_token": "/token"}, "disabled_action": "apply"}, None)
     assert result["rendered"] and deleted == [2] and "Apply disabled" in bodies[0]
+
+
+def test_render_posts_locked_reply_without_artifact_read_or_release(monkeypatch):
+    monkeypatch.setenv("LOCKS_TABLE_NAME", "locks"); monkeypatch.setenv("TMP_BUCKET_NAME", "tmp")
+    monkeypatch.setattr(render.boto3, "client", lambda *_: SimpleNamespace(get_parameter=lambda **_: {"Parameter": {"Value": "token"}}))
+    monkeypatch.setattr(render.boto3, "resource", lambda *_: SimpleNamespace(Table=lambda _: object()))
+    monkeypatch.setattr(render, "GitHubClient", lambda _: object())
+    monkeypatch.setattr(render, "list_text_prefix", lambda *_: pytest.fail("locked folder must not read artifacts"))
+    monkeypatch.setattr(render.run_lock, "release", lambda *_: pytest.fail("locked folder must not release lock"))
+    comments = []; monkeypatch.setattr(render, "_upsert", lambda *_args: comments.append(_args[3]) or 1)
+    render.handler({"webhook_info": {"repo_name": "org/repo", "pr_number": 7}, "settings": {"ssm_iac_ci_github_token": "/token"}, "skipped": [{"folder": "busy", "status": "in_progress", "reply": "Run already in progress (exec other)."}]}, None)
+    assert "Run already in progress" in comments[0] and "| busy | in progress |" in comments[1]

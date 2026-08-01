@@ -80,6 +80,8 @@ def infracost(text: str) -> str:
 
 
 def folder_comment(folder: str, outcome: dict[str, Any], artifacts: dict[str, str]) -> str:
+    if outcome.get("status") == "in_progress":
+        return f"## IaC CI: `{folder}`\n\n⏳ {outcome.get('reply', 'Run already in progress.')}"
     if outcome.get("status") == "infrastructure_error":
         return f"## IaC CI: `{folder}`\n\n❌ Infrastructure error: {outcome.get('error', 'unknown error')}"
     if outcome.get("credential_expired"):
@@ -90,12 +92,28 @@ def folder_comment(folder: str, outcome: dict[str, Any], artifacts: dict[str, st
     return "\n\n".join(parts)
 
 
-def summary(outcomes: list[dict[str, Any]]) -> str:
+def _artifact_signals(artifacts: dict[str, str]) -> tuple[str, str, str]:
+    plan_text = artifacts.get("plan.txt", "")
+    drift = "drift detected" if re.search(r"Plan:\s*0 to add, [1-9]\d* to change", plan_text) else "clear"
+    try:
+        findings = json.loads(artifacts.get("tfsec.json", "{}")).get("results", [])
+        security = ", ".join(sorted({str(item.get("severity", "UNKNOWN")).lower() for item in findings})) or "clear"
+    except json.JSONDecodeError:
+        security = "unknown"
+    try:
+        cost_data = json.loads(artifacts.get("infracost.json", "{}"))
+        cost = f"${cost_data['totalMonthlyCost']}/mo" if cost_data.get("totalMonthlyCost") is not None else "available"
+    except json.JSONDecodeError:
+        cost = "unknown"
+    return drift, security, cost
+
+
+def summary(outcomes: list[dict[str, Any]], artifacts_by_folder: dict[str, dict[str, str]] | None = None) -> str:
     rows = ["## IaC CI Summary", "| Folder | Drift Check | Security | Cost |", "| --- | --- | --- | --- |"]
     for outcome in outcomes:
         status = outcome.get("status", "succeeded" if outcome.get("succeeded") else "unknown")
-        drift = "drift detected" if status == "drift" else ("failed" if status in {"failed", "infrastructure_error"} else "clear")
-        security = outcome.get("security", "not run" if status in {"failed", "infrastructure_error"} else "clear")
-        cost = outcome.get("cost", "n/a" if status in {"failed", "infrastructure_error"} else "available")
+        if status == "in_progress": drift, security, cost = "in progress", "in progress", "in progress"
+        elif status in {"failed", "infrastructure_error"} or outcome.get("succeeded") is False: drift, security, cost = "failed", "not run", "n/a"
+        else: drift, security, cost = _artifact_signals((artifacts_by_folder or {}).get(str(outcome.get("folder")), {}))
         rows.append(f"| {outcome.get('folder', 'unknown')} | {drift} | {security} | {cost} |")
     return "\n".join(rows)

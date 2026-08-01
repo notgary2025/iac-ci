@@ -34,16 +34,18 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
         _upsert(client, repo, pr, f"## {action.title()} disabled\n\nThis action is permanently disabled.", f"disabled-{action}")
         return {**event, "rendered": True}
     outcomes = [_outcome(item) for item in event.get("outcomes", [])] + list(event.get("skipped", []))
+    artifacts_by_folder: dict[str, dict[str, str]] = {}
     table = boto3.resource("dynamodb").Table(os.environ["LOCKS_TABLE_NAME"])
     for outcome in outcomes:
         folder = outcome["folder"]
         execution_id = outcome.get("execution_id", outcome.get("exec_id"))
         try:
             artifacts = list_text_prefix(os.environ["TMP_BUCKET_NAME"], f"{execution_id}/", MAX_ARTIFACT_BYTES, ALLOWED_ARTIFACT_CONTENT_TYPES) if isinstance(execution_id, str) and execution_id else {}
+            artifacts_by_folder[folder] = artifacts
             _upsert(client, repo, pr, folder_comment(folder, outcome, artifacts), f"folder-{folder}")
         finally:
             # Locks are owned by launched map items only; skipped locks belong to another run.
             if isinstance(execution_id, str) and execution_id:
                 run_lock.release(table, repo, folder, execution_id)
-    _upsert(client, repo, pr, summary(outcomes), "summary")
+    _upsert(client, repo, pr, summary(outcomes, artifacts_by_folder), "summary")
     return {**event, "rendered": True}

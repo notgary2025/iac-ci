@@ -10,18 +10,22 @@ import boto3
 from src.core.errors import LockHeldError
 from src.core.models import FolderConfig
 from src.domain.accounts.budget import default_budget_for_action
+from src.domain.config.outer_state import resolve_outer_state
 from src.domain.engine.execution_id import compose_execution_id
 from src.domain.locks import run_lock
+from src.platform.git.clone import cleanup_clone, shallow_clone
 
 _SAFE_ACTIONS = frozenset({"plan", "drift", "validate", "report"})
 
 
-def _folder_configs(event: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    # ParseCommand preserves the configuration prepared by webhook/settings resolution.
-    configs = event.get("folder_configs", event.get("settings", {}).get("folder_configs"))
-    if not isinstance(configs, dict):
-        raise ValueError("folder_configs must be an object prepared by configuration resolution")
-    return configs
+def _resolved_config(event: dict[str, Any]) -> dict[str, Any]:
+    settings, webhook = event["settings"], event["webhook_info"]
+    token = boto3.client("ssm").get_parameter(Name=settings["ssm_iac_ci_github_token"], WithDecryption=True)["Parameter"]["Value"]
+    clone_dir = shallow_clone(settings["git_url"], commit_hash=webhook.get("commit_hash"), token=token)
+    try:
+        return resolve_outer_state(clone_dir, webhook.get("comment_body") or "tf plan all", settings["upstream_urls"])
+    finally:
+        cleanup_clone(clone_dir)
 
 
 def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
@@ -33,14 +37,15 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     requested = event.get("folders", [])
     if not isinstance(requested, list) or not all(isinstance(folder, str) for folder in requested):
         raise ValueError("folders must be a list of strings")
-    configs = _folder_configs(event)
+    resolved = _resolved_config(event)
+    configs = resolved["folder_configs"]
     folders = sorted(configs) if event.get("all_flag") else requested
     if not folders:
         raise ValueError("no folders resolved")
     run_id = event.get("run_id")
     if not isinstance(run_id, str) or not run_id:
         run_id = f"{event['webhook_info']['trigger_id']}-{event['webhook_info']['pr_number']}"
-    upstream_urls = event.get("upstream_urls", event.get("settings", {}).get("upstream_urls"))
+    upstream_urls = resolved["upstream_urls"]
     if not isinstance(upstream_urls, dict) or not all(isinstance(value, str) for value in upstream_urls.values()):
         raise ValueError("upstream_urls must be an object prepared by configuration resolution")
     table = boto3.resource("dynamodb").Table(os.environ["LOCKS_TABLE_NAME"])

@@ -19,6 +19,9 @@ def test_outer_definition_has_safe_and_visibly_disabled_lanes():
     assert "MaxConcurrency = 5" in SOURCE
     assert "states:startExecution.sync:2" in SOURCE
     assert "NormalizeFolderOutcome" in SOURCE and 'ErrorEquals = ["States.ALL"]' in SOURCE
+    assert '"output.$" = "$.Output"' in SOURCE
+    assert "States.StringToJson($.Output)" not in SOURCE
+    assert '"execution_id.$" = "$.execution_id"' in SOURCE
 
 
 @pytest.mark.parametrize("action", ["apply", "destroy"])

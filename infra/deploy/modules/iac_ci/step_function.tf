@@ -29,8 +29,8 @@ resource "aws_sfn_state_machine" "iac_ci" {
         Iterator = {
           StartAt = "RunFolder"
           States = {
-            RunFolder              = { Type = "Task", Resource = "arn:aws:states:::states:startExecution.sync:2", Parameters = { "StateMachineArn" = var.run_folder_state_machine_arn, "Input.$" = "$" }, ResultSelector = { "folder.$" = "$.Input.folder", "execution_id.$" = "$.Input.execution_id", "output.$" = "States.StringToJson($.Output)" }, Catch = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "NormalizeFolderOutcome" }], End = true }
-            NormalizeFolderOutcome = { Type = "Pass", Parameters = { "folder.$" = "$.folder", "status" = "infrastructure_error", "error.$" = "$.error.Cause" }, End = true }
+            RunFolder              = { Type = "Task", Resource = "arn:aws:states:::states:startExecution.sync:2", Parameters = { "StateMachineArn" = var.run_folder_state_machine_arn, "Input.$" = "$" }, ResultSelector = { "folder.$" = "$.Input.folder", "execution_id.$" = "$.Input.execution_id", "output.$" = "$.Output" }, Catch = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "NormalizeFolderOutcome" }], End = true }
+            NormalizeFolderOutcome = { Type = "Pass", Parameters = { "folder.$" = "$.folder", "execution_id.$" = "$.execution_id", "status" = "infrastructure_error", "error.$" = "$.error.Cause" }, End = true }
           }
         }
         Next = "RenderPR"

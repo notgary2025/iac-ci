@@ -141,7 +141,8 @@ resource "aws_iam_role_policy" "stepfunction" {
     Version = "2012-10-17"
     Statement = [
       { Effect = "Allow", Action = ["lambda:InvokeFunction"], Resource = values(local.lambda_arns) },
-      { Effect = "Allow", Action = ["states:StartExecution", "states:DescribeExecution", "states:StopExecution"], Resource = var.run_folder_state_machine_arn },
+      { Effect = "Allow", Action = ["states:StartExecution"], Resource = var.run_folder_state_machine_arn },
+      { Effect = "Allow", Action = ["states:DescribeExecution", "states:StopExecution"], Resource = "arn:aws:states:*:*:execution:${element(split(":", var.run_folder_state_machine_arn), 6)}:*" },
       { Effect = "Allow", Action = ["events:PutTargets", "events:PutRule", "events:DescribeRule"], Resource = "arn:aws:events:*:*:rule/StepFunctionsGetEventsForStepFunctionsExecutionRule" },
     ]
   })
