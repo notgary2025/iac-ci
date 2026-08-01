@@ -10,6 +10,7 @@ from src.core.errors import MalformedResultError, PayloadTooLargeError, PollDead
 from src.domain.engine.prepare import prepare_and_submit
 from src.domain.engine.result import ExecutionResult, parse_result
 from src.domain.engine.summary import MAX_SUMMARY_BYTES, bounded_summary
+from src.domain.formatters.artifacts import folder_comment
 from src.services.run_folder import collect, poll_done
 from src.services.run_folder import prepare_and_submit as prepare_handler
 
@@ -234,3 +235,12 @@ def test_collect_output_is_bounded_and_keeps_pointers_only():
     assert len(json.dumps(bounded_summary(ExecutionResult("run", True, []), {"log": "x" * (MAX_SUMMARY_BYTES - 100)}), separators=(",", ":")).encode()) < MAX_SUMMARY_BYTES
     with pytest.raises(ValueError, match="summary exceeds"):
         bounded_summary(ExecutionResult("run", True, []), {"log": "x" * MAX_SUMMARY_BYTES})
+
+
+def test_collect_passes_credential_expiry_from_poll_shape_to_renderer():
+    states = _rendered_state_machine()
+    assert '"credential_expired.$" = "$.result.credential_expired"' in states["Collect"]
+    poll_done_result = {"exec_id": "run", "succeeded": False, "credential_expired": True, "steps": [], "error": "ExpiredToken", "pointers": {}}
+    outcome = collect.handler(poll_done_result, object())
+    assert outcome["credential_expired"] is True
+    assert "Credentials expired" in folder_comment("infra/a", outcome, {})

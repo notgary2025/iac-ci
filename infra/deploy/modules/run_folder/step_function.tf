@@ -58,7 +58,7 @@ resource "aws_sfn_state_machine" "this" {
       Collect = {
         Type       = "Task"
         Resource   = aws_lambda_function.this["collect"].arn
-        Parameters = { "exec_id.$" = "$.result.exec_id", "succeeded.$" = "$.result.succeeded", "steps.$" = "$.result.steps", "error.$" = "$.result.error", "pointers.$" = "$.result.pointers" }
+        Parameters = { "exec_id.$" = "$.result.exec_id", "succeeded.$" = "$.result.succeeded", "credential_expired.$" = "$.result.credential_expired", "steps.$" = "$.result.steps", "error.$" = "$.result.error", "pointers.$" = "$.result.pointers" }
         End        = true
       }
     }

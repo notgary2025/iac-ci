@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.core.errors import LockHeldError
+from src.core.errors import ConfigResolutionError, LockHeldError
 from src.platform.aws import s3
 from src.services.render import handler as render
 from src.services.resolve import validate_and_resolve as resolve
@@ -49,6 +49,17 @@ def test_resolve_rejects_tampered_apply():
     event = _safe_event(); event["action"] = "apply"
     with pytest.raises(ValueError, match="unsafe"):
         resolve.handler(event, None)
+
+
+def test_resolve_propagates_config_resolution_error_for_state_machine_catch(monkeypatch):
+    monkeypatch.setattr(resolve.boto3, "client", lambda *_: SimpleNamespace(get_parameter=lambda **_: {"Parameter": {"Value": "token"}}))
+    monkeypatch.setattr(resolve, "shallow_clone", lambda *_args, **_kwargs: "clone")
+    cleaned = []
+    monkeypatch.setattr(resolve, "cleanup_clone", cleaned.append)
+    monkeypatch.setattr(resolve, "resolve_outer_state", lambda *_: (_ for _ in ()).throw(ConfigResolutionError("unknown folder: infra/missing")))
+    with pytest.raises(ConfigResolutionError, match="unknown folder"):
+        resolve.handler(_safe_event(), None)
+    assert cleaned == ["clone"]
 
 
 def test_legacy_event_data_formatters_are_gone():
@@ -117,3 +128,20 @@ def test_render_posts_locked_reply_without_artifact_read_or_release(monkeypatch)
     comments = []; monkeypatch.setattr(render, "_upsert", lambda *_args: comments.append(_args[3]) or 1)
     render.handler({"webhook_info": {"repo_name": "org/repo", "pr_number": 7}, "settings": {"ssm_iac_ci_github_token": "/token"}, "skipped": [{"folder": "busy", "status": "in_progress", "reply": "Run already in progress (exec other)."}]}, None)
     assert "Run already in progress" in comments[0] and "| busy | in progress |" in comments[1]
+
+
+def test_render_posts_bounded_config_error_feedback_from_normalized_outcome(monkeypatch):
+    monkeypatch.setenv("LOCKS_TABLE_NAME", "locks"); monkeypatch.setenv("TMP_BUCKET_NAME", "tmp")
+    monkeypatch.setattr(render.boto3, "client", lambda *_: SimpleNamespace(get_parameter=lambda **_: {"Parameter": {"Value": "token"}}))
+    monkeypatch.setattr(render.boto3, "resource", lambda *_: SimpleNamespace(Table=lambda _: object()))
+    monkeypatch.setattr(render, "GitHubClient", lambda _: object())
+    monkeypatch.setattr(render, "list_text_prefix", lambda *_: pytest.fail("config error has no execution artifacts"))
+    monkeypatch.setattr(render.run_lock, "release", lambda *_: pytest.fail("config error has no launched lock"))
+    comments = []
+    monkeypatch.setattr(render, "_upsert", lambda *_args: comments.append((_args[3], _args[4])) or 1)
+    error = "unknown folder: infra/missing" + "x" * 600
+    result = render.handler({"webhook_info": {"repo_name": "org/repo", "pr_number": 7}, "settings": {"ssm_iac_ci_github_token": "/token"}, "outcomes": [{"folder": "config", "status": "infrastructure_error", "error": error}], "skipped": []}, None)
+    assert result["rendered"]
+    assert comments[0] == (f"## IaC CI configuration error\n\n❌ iac-ci did not start: {error[:465]}", "folder-config")
+    assert len(comments[0][0]) <= 520
+    assert "| config | failed | not run | n/a |" in comments[1][0] and comments[1][1] == "summary"

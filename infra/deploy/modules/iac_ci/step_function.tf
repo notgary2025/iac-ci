@@ -20,7 +20,12 @@ resource "aws_sfn_state_machine" "iac_ci" {
       ApplyDisabled   = { Type = "Task", Resource = local.lambda_arns["render-pr"], Parameters = { "disabled_action" = "apply", "webhook_info.$" = "$.webhook_info", "settings.$" = "$.settings" }, Next = "Done" }
       DestroyDisabled = { Type = "Task", Resource = local.lambda_arns["render-pr"], Parameters = { "disabled_action" = "destroy", "webhook_info.$" = "$.webhook_info", "settings.$" = "$.settings" }, Next = "Done" }
       # SafeLane is intentionally named in the ASL source for auditability.
-      ValidateAndResolve = { Type = "Task", Resource = local.lambda_arns["validate-and-resolve"], Next = "RunFolders" }
+      ValidateAndResolve = { Type = "Task", Resource = local.lambda_arns["validate-and-resolve"], Catch = [{ ErrorEquals = ["ConfigResolutionError"], ResultPath = "$.error", Next = "NormalizeConfigError" }], Next = "RunFolders" }
+      NormalizeConfigError = {
+        Type       = "Pass"
+        Parameters = { "webhook_info.$" = "$.webhook_info", "settings.$" = "$.settings", "outcomes" = [{ "folder" = "config", "status" = "infrastructure_error", "error.$" = "$.error.Cause" }], "skipped" = [] }
+        Next       = "RenderPR"
+      }
       RunFolders = {
         Type           = "Map"
         ItemsPath      = "$.map_items"

@@ -5,6 +5,7 @@ import json
 import re
 from typing import Any
 
+_MAX_CONFIGURATION_ERROR_CHARS = 465
 
 def section(title: str, text: str, language: str = "") -> str:
     body = f"```{language}\n{text}\n```" if text else "No artifact was produced."
@@ -82,6 +83,8 @@ def infracost(text: str) -> str:
 def folder_comment(folder: str, outcome: dict[str, Any], artifacts: dict[str, str]) -> str:
     if outcome.get("status") == "in_progress":
         return f"## IaC CI: `{folder}`\n\n⏳ {outcome.get('reply', 'Run already in progress.')}"
+    if folder == "config" and outcome.get("status") == "infrastructure_error":
+        return f"## IaC CI configuration error\n\n❌ iac-ci did not start: {str(outcome.get('error', 'unknown error'))[:_MAX_CONFIGURATION_ERROR_CHARS]}"
     if outcome.get("status") == "infrastructure_error":
         return f"## IaC CI: `{folder}`\n\n❌ Infrastructure error: {outcome.get('error', 'unknown error')}"
     if outcome.get("credential_expired"):
