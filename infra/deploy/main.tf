@@ -35,14 +35,14 @@ module "iac_ci" {
   ecr_image_uri = "${module.ecr.repository_url}:${var.image_tag}"
   tags          = var.tags
 
-  engine_init_lambda_name = var.engine_init_lambda_name
-  engine_init_lambda_arn  = var.engine_init_lambda_arn
-  order_events_table_name = var.order_events_table_name
-  order_events_table_arn  = var.order_events_table_arn
-  done_bucket_name        = var.done_bucket_name
-  done_bucket_arn         = var.done_bucket_arn
-  tmp_bucket_name         = var.tmp_bucket_name
-  tmp_bucket_arn          = var.tmp_bucket_arn
+  engine_init_lambda_name      = var.engine_init_lambda_name
+  engine_init_lambda_arn       = var.engine_init_lambda_arn
+  order_events_table_name      = var.order_events_table_name
+  order_events_table_arn       = var.order_events_table_arn
+  done_bucket_name             = var.done_bucket_name
+  done_bucket_arn              = var.done_bucket_arn
+  tmp_bucket_name              = var.tmp_bucket_name
+  tmp_bucket_arn               = var.tmp_bucket_arn
   run_folder_state_machine_arn = module.run_folder.state_machine_arn
-  assume_role_arns        = [module.hub_setup.executor_local_role_arn]
+  assume_role_arns             = [module.hub_setup.executor_local_role_arn]
 }
