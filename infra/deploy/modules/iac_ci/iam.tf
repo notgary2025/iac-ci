@@ -45,7 +45,6 @@ resource "aws_iam_role_policy" "lambda" {
           ]
           Resource = [
             aws_dynamodb_table.settings.arn,
-            aws_dynamodb_table.confirmations.arn,
             aws_dynamodb_table.locks.arn,
           ]
         },
@@ -74,12 +73,6 @@ resource "aws_iam_role_policy" "lambda" {
           Resource = var.tmp_bucket_arn
         },
       ],
-      # Engine dependencies (only added when ARNs are provided)
-      var.order_events_table_arn != "" ? [{
-        Effect   = "Allow"
-        Action   = ["dynamodb:Query"]
-        Resource = var.order_events_table_arn
-      }] : [],
       var.done_bucket_arn != "" ? [
         {
           Effect = "Allow"
@@ -105,6 +98,11 @@ resource "aws_iam_role_policy" "lambda" {
         Action   = ["sts:AssumeRole"]
         Resource = var.assume_role_arns
       }] : [],
+      [{
+        Effect   = "Allow"
+        Action   = ["sqs:SendMessage"]
+        Resource = aws_sqs_queue.webhook_dlq.arn
+      }],
     )
   })
 }

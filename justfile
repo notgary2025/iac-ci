@@ -14,11 +14,11 @@ engine:
 deploy:
     terraform -chdir=infra/deploy init && terraform -chdir=infra/deploy apply
 register-repo:
-    @echo "register-repo is deferred"
+    @./scripts/register_repo.sh --help
 register-account:
-    @echo "register-account is deferred"
+    @./scripts/register_account.sh --help
 create-webhook:
-    @echo "create-webhook is deferred"
+    @./scripts/create_webhook.sh --help
 update: engine deploy
 teardown:
     terraform -chdir=infra/deploy destroy && terraform -chdir=infra/foundation destroy

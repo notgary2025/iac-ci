@@ -1,6 +1,8 @@
 locals {
   names = ["prepare-and-submit", "poll-done", "collect"]
 }
+data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
 resource "aws_iam_role" "lambda" {
   for_each           = toset(local.names)
   name               = "${var.project_name}-run-folder-${each.key}"

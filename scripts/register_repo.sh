@@ -7,10 +7,8 @@
 #     --trigger-id <trigger_id> \
 #     --repo-name <org/repo> \
 #     --git-url <https://github.com/org/repo.git> \
-#     --secret <webhook_hmac_secret> \
+#     --webhook-secret-ssm <ssm_path> \
 #     --github-token-ssm <ssm_path> \
-#     --engine-api-url <engine_api_url> \
-#     --engine-secret <engine_webhook_secret> \
 #     [--region <aws_region>] \
 #     [--table <table_name>]
 
@@ -21,20 +19,19 @@ TABLE="iac-ci-settings"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --help|-h) sed -n '1,17p' "$0"; exit 0 ;;
     --trigger-id)         TRIGGER_ID="$2"; shift 2 ;;
     --repo-name)          REPO_NAME="$2"; shift 2 ;;
     --git-url)            GIT_URL="$2"; shift 2 ;;
-    --secret)             SECRET="$2"; shift 2 ;;
+    --webhook-secret-ssm) WEBHOOK_SECRET_SSM="$2"; shift 2 ;;
     --github-token-ssm)   GITHUB_TOKEN_SSM="$2"; shift 2 ;;
-    --engine-api-url)     ENGINE_API_URL="$2"; shift 2 ;;
-    --engine-secret)      ENGINE_SECRET="$2"; shift 2 ;;
     --region)             REGION="$2"; shift 2 ;;
     --table)              TABLE="$2"; shift 2 ;;
     *) echo "Unknown arg: $1"; exit 1 ;;
   esac
 done
 
-for var in TRIGGER_ID REPO_NAME GIT_URL SECRET GITHUB_TOKEN_SSM ENGINE_API_URL ENGINE_SECRET; do
+for var in TRIGGER_ID REPO_NAME GIT_URL WEBHOOK_SECRET_SSM GITHUB_TOKEN_SSM; do
   if [[ -z "${!var:-}" ]]; then
     echo "Error: --${var,,} is required" | sed 's/_/-/g'
     exit 1
@@ -46,13 +43,12 @@ aws dynamodb put-item \
   --table-name "$TABLE" \
   --item "$(cat <<EOF
 {
-  "trigger_id": {"S": "$TRIGGER_ID"},
+  "pk": {"S": "repo"},
+  "sk": {"S": "$TRIGGER_ID"},
   "repo_name": {"S": "$REPO_NAME"},
   "git_url": {"S": "$GIT_URL"},
-  "secret": {"S": "$SECRET"},
+  "webhook_secret_ssm": {"S": "$WEBHOOK_SECRET_SSM"},
   "ssm_iac_ci_github_token": {"S": "$GITHUB_TOKEN_SSM"},
-  "engine_api_url": {"S": "$ENGINE_API_URL"},
-  "engine_webhook_secret": {"S": "$ENGINE_SECRET"},
   "aws_default_region": {"S": "$REGION"}
 }
 EOF

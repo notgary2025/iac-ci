@@ -13,3 +13,8 @@ variable "executor_policy_statements" {
   type        = list(any)
   default     = []
 }
+
+variable "external_id" {
+  description = "Required sts:ExternalId shared only with the registered target account"
+  type        = string
+}

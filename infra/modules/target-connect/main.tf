@@ -11,6 +11,7 @@ resource "aws_iam_role" "executor_remote" {
       Principal = {
         AWS = var.hub_lambda_exec_role_arn
       }
+      Condition = { StringEquals = { "sts:ExternalId" = var.external_id } }
     }]
   })
 }
@@ -22,7 +23,12 @@ resource "aws_iam_role_policy" "executor_remote" {
   role = aws_iam_role.executor_remote.id
 
   policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = var.executor_policy_statements
+    Version = "2012-10-17"
+    Statement = concat(var.executor_policy_statements, [{
+      Sid      = "DenyInfrastructureMutation"
+      Effect   = "Deny"
+      Action   = ["iam:*", "cloudformation:*", "ec2:Run*", "ec2:Terminate*", "ec2:Create*", "ec2:Delete*", "s3:Delete*", "s3:PutBucket*", "dynamodb:Delete*", "dynamodb:Update*", "dynamodb:PutItem"]
+      Resource = "*"
+    }])
   })
 }

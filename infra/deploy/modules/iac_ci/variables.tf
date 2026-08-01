@@ -9,30 +9,6 @@ variable "ecr_image_uri" {
   type        = string
 }
 
-variable "order_events_table_arn" {
-  description = "ARN of the engine's order_events DynamoDB table"
-  type        = string
-  default     = ""
-}
-
-variable "done_bucket_arn" {
-  description = "ARN of the engine's done S3 bucket"
-  type        = string
-  default     = ""
-}
-
-variable "order_events_table_name" {
-  description = "Name of the engine order_events DynamoDB table"
-  type        = string
-  default     = ""
-}
-
-variable "done_bucket_name" {
-  description = "Name of the engine done S3 bucket"
-  type        = string
-  default     = ""
-}
-
 variable "engine_init_lambda_name" {
   description = "Function name of the engine init_job Lambda"
   type        = string
@@ -53,6 +29,11 @@ variable "assume_role_arns" {
 variable "tmp_bucket_name" { type = string }
 variable "tmp_bucket_arn" { type = string }
 variable "run_folder_state_machine_arn" { type = string }
+variable "log_retention_days" {
+  description = "CloudWatch log retention for all iac-ci workloads"
+  type        = number
+  default     = 14
+}
 
 variable "tags" {
   description = "Tags to apply to all resources"

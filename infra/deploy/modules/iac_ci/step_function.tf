@@ -44,5 +44,11 @@ resource "aws_sfn_state_machine" "iac_ci" {
       Done     = { Type = "Pass", End = true }
     }
   })
+
+  logging_configuration {
+    log_destination        = "${aws_cloudwatch_log_group.step_function.arn}:*"
+    level                  = "ERROR"
+    include_execution_data = true
+  }
   tags = merge(var.tags, { Name = var.project_name })
 }

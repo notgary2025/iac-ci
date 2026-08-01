@@ -32,18 +32,6 @@ variable "engine_init_lambda_arn" {
   default     = ""
 }
 
-variable "order_events_table_name" {
-  description = "Name of the engine order_events DynamoDB table"
-  type        = string
-  default     = ""
-}
-
-variable "order_events_table_arn" {
-  description = "ARN of the engine order_events DynamoDB table"
-  type        = string
-  default     = ""
-}
-
 variable "kms_key_arn" {
   type    = string
   default = ""

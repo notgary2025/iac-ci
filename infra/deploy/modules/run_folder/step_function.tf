@@ -63,4 +63,9 @@ resource "aws_sfn_state_machine" "this" {
       }
     }
   })
+  logging_configuration {
+    log_destination        = "${aws_cloudwatch_log_group.step_function.arn}:*"
+    level                  = "ERROR"
+    include_execution_data = true
+  }
 }

@@ -7,14 +7,6 @@ output "settings_table_arn" {
   value = aws_dynamodb_table.settings.arn
 }
 
-output "confirmations_table_name" {
-  value = aws_dynamodb_table.confirmations.name
-}
-
-output "confirmations_table_arn" {
-  value = aws_dynamodb_table.confirmations.arn
-}
-
 # Lambda
 output "lambda_arns" {
   description = "Map of Lambda function name to ARN"
@@ -44,3 +36,5 @@ output "webhook_url" {
 output "api_id" {
   value = aws_apigatewayv2_api.webhook.id
 }
+
+output "alarm_topic_arn" { value = aws_sns_topic.alarms.arn }
