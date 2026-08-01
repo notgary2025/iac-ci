@@ -3,8 +3,13 @@ variable "role_prefix" {
   type        = string
 }
 
-variable "executor_policy_statements" {
-  description = "Additional IAM policy statements for the executor-local role"
-  type        = list(any)
+variable "target_account_ids" {
+  description = "Registered target AWS account IDs whose executor-remote roles may be assumed"
+  type        = set(string)
   default     = []
+
+  validation {
+    condition     = alltrue([for account_id in var.target_account_ids : can(regex("^[0-9]{12}$", account_id))])
+    error_message = "target_account_ids must contain only 12-digit AWS account IDs."
+  }
 }

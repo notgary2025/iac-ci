@@ -13,12 +13,12 @@ engine:
     just --justfile "{{ENGINE_REPO_PATH}}/justfile" install
 deploy:
     terraform -chdir=infra/deploy init && terraform -chdir=infra/deploy apply
-register-repo:
-    @./scripts/register_repo.sh --help
-register-account:
-    @./scripts/register_account.sh --help
-create-webhook:
-    @./scripts/create_webhook.sh --help
+register-repo *ARGS:
+    @if [ -n "{{ARGS}}" ]; then ./scripts/register_repo.sh {{ARGS}}; else ./scripts/register_repo.sh --help; fi
+register-account *ARGS:
+    @if [ -n "{{ARGS}}" ]; then ./scripts/register_account.sh {{ARGS}}; else ./scripts/register_account.sh --help; fi
+create-webhook *ARGS:
+    @if [ -n "{{ARGS}}" ]; then ./scripts/create_webhook.sh {{ARGS}}; else ./scripts/create_webhook.sh --help; fi
 update: engine deploy
 teardown:
     terraform -chdir=infra/deploy destroy && terraform -chdir=infra/foundation destroy

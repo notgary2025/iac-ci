@@ -1,6 +1,7 @@
 """Fail-closed phase-0 security and validation contracts."""
 
 import base64
+from decimal import Decimal
 import json
 from unittest.mock import Mock, patch
 
@@ -112,6 +113,16 @@ def test_account_alias_loader_contract(get_account_alias: Mock) -> None:
     get_account_alias.return_value = {"account_id": "invalid", "role_name": "bad role!"}
     with pytest.raises(ConfigValidationError, match="account_id"):
         load_account_alias("malformed")
+
+
+@patch("src.domain.accounts.aliases.get_account_alias")
+def test_account_alias_loader_accepts_dynamodb_decimal_max_ttl(get_account_alias: Mock) -> None:
+    get_account_alias.return_value = {
+        "account_id": "123456789012",
+        "role_name": "iac-ci-target",
+        "max_ttl": Decimal("3600"),
+    }
+    assert load_account_alias("prod").max_ttl == 3600
 
 
 SETTINGS = RepoSettings(

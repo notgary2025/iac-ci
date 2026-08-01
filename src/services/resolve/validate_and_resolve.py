@@ -58,11 +58,12 @@ def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
             raise ValueError(f"missing folder config for {folder}")
         config = FolderConfig(**raw)
         budget = default_budget_for_action(action, config.timeout)
-        execution_id = compose_execution_id(run_id, folder, 1)
+        attempt = 0
+        execution_id = compose_execution_id(run_id, folder, attempt)
         try:
             run_lock.acquire(table, repo, folder, execution_id, now, budget)
         except LockHeldError as error:
             skipped.append({"folder": folder, "status": "in_progress", "reply": run_lock.in_progress_reply(str(error).removeprefix("run already in progress (exec ").removesuffix(")"))})
             continue
-        items.append({"run_id": run_id, "folder": folder, "action": action, "attempt": 0, "budget": budget, "folder_config": raw, "upstream_urls": upstream_urls, "execution_id": execution_id})
+        items.append({"run_id": run_id, "folder": folder, "action": action, "attempt": attempt, "budget": budget, "folder_config": raw, "upstream_urls": upstream_urls, "execution_id": execution_id})
     return {**event, "run_id": run_id, "map_items": items, "skipped": skipped}

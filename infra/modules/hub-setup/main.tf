@@ -22,9 +22,12 @@ resource "aws_iam_role_policy" "hub_lambda_exec" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Allow"
-      Action   = ["sts:AssumeRole"]
-      Resource = "arn:aws:iam::*:role/${var.role_prefix}-executor-*"
+      Effect = "Allow"
+      Action = ["sts:AssumeRole"]
+      Resource = concat(
+        [aws_iam_role.executor_local.arn],
+        [for account_id in var.target_account_ids : "arn:aws:iam::${account_id}:role/${var.role_prefix}-executor-remote"],
+      )
     }]
   })
 }

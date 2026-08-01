@@ -9,8 +9,9 @@ module "ecr" {
 }
 
 module "hub_setup" {
-  source      = "../modules/hub-setup"
-  role_prefix = var.project_name
+  source             = "../modules/hub-setup"
+  role_prefix        = var.project_name
+  target_account_ids = var.target_account_ids
 }
 
 module "run_folder" {

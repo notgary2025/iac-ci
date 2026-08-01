@@ -16,13 +16,23 @@ resource "aws_iam_role" "executor_local" {
 }
 
 resource "aws_iam_role_policy" "executor_local" {
-  count = length(var.executor_policy_statements) > 0 ? 1 : 0
-
   name = "${var.role_prefix}-executor-local-policy"
   role = aws_iam_role.executor_local.id
 
   policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = var.executor_policy_statements
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "DenyInfrastructureMutation"
+        Effect   = "Deny"
+        Action   = ["iam:*", "cloudformation:*", "ec2:Run*", "ec2:Terminate*", "ec2:Create*", "ec2:Delete*", "ec2:Modify*", "s3:CreateBucket", "s3:DeleteBucket", "s3:PutBucket*", "dynamodb:CreateTable", "dynamodb:DeleteTable", "dynamodb:UpdateTable"]
+        Resource = "*"
+      },
+    ]
   })
+}
+
+resource "aws_iam_role_policy_attachment" "executor_local_read_only" {
+  role       = aws_iam_role.executor_local.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
 }
