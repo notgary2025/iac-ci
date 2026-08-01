@@ -137,3 +137,4 @@ class RepoSettings:
     assume_role_arn: str = ""
     jwt_secret_ssm_path: str = ""
     ssm_infracost_api_key: str = ""
+    upstream_urls: dict[str, str] = field(default_factory=dict)

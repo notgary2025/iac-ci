@@ -42,6 +42,7 @@ def get_repo_settings(trigger_id: str, table_name: str = os.environ.get("SETTING
         assume_role_arn=item.get("assume_role_arn", ""),
         jwt_secret_ssm_path=item.get("jwt_secret_ssm_path", ""),
         ssm_infracost_api_key=item.get("ssm_infracost_api_key", ""),
+        upstream_urls=item.get("upstream_urls", {}),
     )
 
 

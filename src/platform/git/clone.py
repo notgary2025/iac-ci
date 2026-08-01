@@ -43,15 +43,19 @@ def shallow_clone(
         timeout=60,
     )
     if result.returncode != 0:
-        logger.error("Git clone failed", extra={"stderr": result.stderr})
-        raise RuntimeError(f"git clone failed: {result.stderr}")
+        logger.error("Git clone failed")
+        raise RuntimeError("git clone failed")
 
     # If commit_hash specified and no branch, fetch that specific commit
     if commit_hash and not branch:
         fetch_cmd = ["git", "-C", clone_dir, "fetch", "origin", commit_hash]
-        subprocess.run(fetch_cmd, capture_output=True, text=True, timeout=60)
+        fetch_result = subprocess.run(fetch_cmd, capture_output=True, text=True, timeout=60)
+        if fetch_result.returncode != 0:
+            raise RuntimeError("git fetch of pinned commit failed")
         checkout_cmd = ["git", "-C", clone_dir, "checkout", commit_hash]
-        subprocess.run(checkout_cmd, capture_output=True, text=True, timeout=60)
+        checkout_result = subprocess.run(checkout_cmd, capture_output=True, text=True, timeout=60)
+        if checkout_result.returncode != 0:
+            raise RuntimeError("git checkout of pinned commit failed")
 
     return clone_dir
 

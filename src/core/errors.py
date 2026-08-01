@@ -13,3 +13,4 @@ class TriggerMismatchError(RuntimeError): pass
 class MalformedResultError(ValueError): pass
 class ChecksumMismatchError(ValueError): pass
 class CredentialExpiredError(RuntimeError): pass
+class ConfigResolutionError(ValueError): pass
