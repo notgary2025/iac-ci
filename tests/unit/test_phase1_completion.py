@@ -61,6 +61,7 @@ def test_bad_ack_raises_and_short_circuits(monkeypatch):
 def test_prepare_handler_presigns_before_minting_credentials_and_submission(monkeypatch, tmp_path):
     monkeypatch.setenv("PACKAGE_BUCKET_NAME", "packages")
     monkeypatch.setenv("DONE_BUCKET_NAME", "done")
+    monkeypatch.setenv("TMP_BUCKET_NAME", "tmp")
     monkeypatch.setenv("KMS_KEY_ARN", "kms")
     monkeypatch.setenv("ENGINE_INIT_LAMBDA_NAME", "engine")
     monkeypatch.setattr(prepare_and_submit.boto3, "Session", lambda: SimpleNamespace(get_credentials=lambda: None))
@@ -103,6 +104,7 @@ def test_prepare_handler_presigns_before_minting_credentials_and_submission(monk
 def test_prepare_handler_classifies_expiry_from_each_preparation_adapter(monkeypatch, tmp_path, failing_adapter, error):
     monkeypatch.setenv("PACKAGE_BUCKET_NAME", "packages")
     monkeypatch.setenv("DONE_BUCKET_NAME", "done")
+    monkeypatch.setenv("TMP_BUCKET_NAME", "tmp")
     monkeypatch.setenv("KMS_KEY_ARN", "kms")
     monkeypatch.setenv("ENGINE_INIT_LAMBDA_NAME", "engine")
     monkeypatch.setattr(prepare_and_submit.boto3, "Session", lambda: SimpleNamespace(get_credentials=lambda: None))
@@ -150,11 +152,11 @@ done
     folder.mkdir()
     script_path = tmp_path / "run.sh"
     script_path.write_text(render(ScriptParams("plan", "lambda", folder=str(folder))))
-    environment = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "ARTIFACTS_DIR": str(tmp_path / "artifacts"), "ARTIFACT_PUT_URL": "https://artifact-upload", **{f"CACHE_GET_URL_{binary.upper()}": f"https://cache/{binary}" for binary in ("tofu", "tfsec", "infracost")}, **{f"CACHE_PUT_URL_{binary.upper()}": f"https://cache-put/{binary}" for binary in ("tofu", "tfsec", "infracost")}, **{f"UPSTREAM_URL_{binary.upper()}": f"https://upstream/{binary}" for binary in ("tofu", "tfsec", "infracost")}}
+    environment = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "ARTIFACTS_DIR": str(tmp_path / "artifacts"), "ARTIFACT_PUT_URL_INIT_TXT": "https://artifact-upload", **{f"CACHE_GET_URL_{binary.upper()}": f"https://cache/{binary}" for binary in ("tofu", "tfsec", "infracost")}, **{f"CACHE_PUT_URL_{binary.upper()}": f"https://cache-put/{binary}" for binary in ("tofu", "tfsec", "infracost")}, **{f"UPSTREAM_URL_{binary.upper()}": f"https://upstream/{binary}" for binary in ("tofu", "tfsec", "infracost")}}
     completed = subprocess.run(["bash", str(script_path)], env=environment, text=True, capture_output=True)
     assert completed.returncode == 7
     assert "https://artifact-upload" in uploads.read_text()
-    assert "failure.txt" in uploads.read_text()
+    assert "init.txt" in uploads.read_text()
 
 
 def test_generated_script_extracts_per_binary_archives_and_executes_them(tmp_path):
@@ -189,7 +191,7 @@ done
     folder.mkdir()
     script_path = tmp_path / "run.sh"
     script_path.write_text(render(ScriptParams("report", "lambda", folder=str(folder))))
-    environment = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "ARTIFACTS_DIR": str(tmp_path / "artifacts"), "ARTIFACT_PUT_URL": "https://upload", "CACHE_GET_URL_TOFU": "https://cache/tofu", "CACHE_PUT_URL_TOFU": "https://cache/tofu", "UPSTREAM_URL_TOFU": "https://upstream/tofu", "CACHE_GET_URL_TFSEC": "https://cache/tfsec", "CACHE_PUT_URL_TFSEC": "https://cache/tfsec", "UPSTREAM_URL_TFSEC": "https://upstream/tfsec", "CACHE_GET_URL_INFRACOST": "https://cache/infracost", "CACHE_PUT_URL_INFRACOST": "https://cache/infracost", "UPSTREAM_URL_INFRACOST": "https://upstream/infracost"}
+    environment = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "ARTIFACTS_DIR": str(tmp_path / "artifacts"), **{f"ARTIFACT_PUT_URL_{name}": "https://upload" for name in ("INIT_TXT", "VALIDATE_TXT", "PLAN_TXT", "TFSEC_JSON", "INFRACOST_JSON")}, "CACHE_GET_URL_TOFU": "https://cache/tofu", "CACHE_PUT_URL_TOFU": "https://cache/tofu", "UPSTREAM_URL_TOFU": "https://upstream/tofu", "CACHE_GET_URL_TFSEC": "https://cache/tfsec", "CACHE_PUT_URL_TFSEC": "https://cache/tfsec", "UPSTREAM_URL_TFSEC": "https://upstream/tfsec", "CACHE_GET_URL_INFRACOST": "https://cache/infracost", "CACHE_PUT_URL_INFRACOST": "https://cache/infracost", "UPSTREAM_URL_INFRACOST": "https://upstream/infracost"}
     completed = subprocess.run(["bash", str(script_path)], env=environment, text=True, capture_output=True)
     assert completed.returncode == 0, completed.stderr
     assert "tofu init" in completed.stdout

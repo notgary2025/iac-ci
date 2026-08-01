@@ -1,131 +1,42 @@
 resource "aws_sfn_state_machine" "iac_ci" {
   name     = var.project_name
   role_arn = aws_iam_role.stepfunction.arn
-
   definition = jsonencode({
     StartAt = "ParseCommand"
     States = {
-      ParseCommand = {
-        Type     = "Task"
-        Resource = local.lambda_arns["parse-command"]
-        Next     = "RouteAction"
-      }
-
+      ParseCommand = { Type = "Task", Resource = local.lambda_arns["parse-command"], Next = "RouteAction" }
       RouteAction = {
         Type = "Choice"
         Choices = [
-          { Variable = "$.action", StringEquals = "destroy", Next = "PostDestroyConfirmation" },
-          { Variable = "$.action", StringEquals = "apply", Next = "PostApplyConfirmation" },
-          { Variable = "$.action", StringEquals = "plan", Next = "ValidateAndBuild" },
-          { Variable = "$.action", StringEquals = "report", Next = "ValidateAndBuild" },
-          { Variable = "$.action", StringEquals = "drift", Next = "ValidateAndBuild" },
-          { Variable = "$.action", StringEquals = "costs", Next = "ValidateAndBuild" },
-          { Variable = "$.action", StringEquals = "pipeline", Next = "ValidateAndBuild" },
+          { Variable = "$.action", StringEquals = "apply", Next = "ApplyDisabled" },
+          { Variable = "$.action", StringEquals = "destroy", Next = "DestroyDisabled" },
+          { Variable = "$.action", StringEquals = "plan", Next = "ValidateAndResolve" },
+          { Variable = "$.action", StringEquals = "drift", Next = "ValidateAndResolve" },
+          { Variable = "$.action", StringEquals = "validate", Next = "ValidateAndResolve" },
+          { Variable = "$.action", StringEquals = "report", Next = "ValidateAndResolve" },
         ]
         Default = "Done"
       }
-
-      # --- Destroy confirmation flow ---
-      PostDestroyConfirmation = {
-        Type     = "Task"
-        Resource = local.lambda_arns["post-confirmation"]
-        Next     = "WaitForDestroyConfirmation"
-      }
-      WaitForDestroyConfirmation = {
-        Type        = "Wait"
-        SecondsPath = "$.destroy_wait_seconds"
-        Next        = "CheckDestroyConfirmation"
-      }
-      CheckDestroyConfirmation = {
-        Type     = "Task"
-        Resource = local.lambda_arns["check-confirmation"]
-        Next     = "DestroyConfirmed"
-      }
-      DestroyConfirmed = {
-        Type = "Choice"
-        Choices = [
-          { Variable = "$.confirmed", BooleanEquals = true, Next = "ValidateAndBuild" }
-        ]
-        Default = "ConfirmationExpired"
-      }
-
-      # --- Apply confirmation flow ---
-      PostApplyConfirmation = {
-        Type     = "Task"
-        Resource = local.lambda_arns["post-confirmation"]
-        Next     = "WaitForApplyConfirmation"
-      }
-      WaitForApplyConfirmation = {
-        Type        = "Wait"
-        SecondsPath = "$.apply_wait_seconds"
-        Next        = "CheckApplyConfirmation"
-      }
-      CheckApplyConfirmation = {
-        Type     = "Task"
-        Resource = local.lambda_arns["check-confirmation"]
-        Next     = "ApplyConfirmed"
-      }
-      ApplyConfirmed = {
-        Type = "Choice"
-        Choices = [
-          { Variable = "$.confirmed", BooleanEquals = true, Next = "ValidateAndBuild" }
-        ]
-        Default = "ConfirmationExpired"
-      }
-
-      ConfirmationExpired = {
-        Type     = "Task"
-        Resource = local.lambda_arns["confirmation-expired"]
-        Next     = "Done"
-      }
-
-      # --- Main execution flow ---
-      ValidateAndBuild = {
-        Type     = "Task"
-        Resource = local.lambda_arns["validate-and-build"]
-        Next     = "CheckValidation"
-      }
-
-      CheckValidation = {
-        Type = "Choice"
-        Choices = [
-          {
-            Variable  = "$.validation_error"
-            IsPresent = true
-            Next      = "RenderValidationError"
+      ApplyDisabled = { Type = "Task", Resource = local.lambda_arns["render-pr"], Parameters = { "disabled_action" = "apply", "webhook_info.$" = "$.webhook_info", "settings.$" = "$.settings" }, Next = "Done" }
+      DestroyDisabled = { Type = "Task", Resource = local.lambda_arns["render-pr"], Parameters = { "disabled_action" = "destroy", "webhook_info.$" = "$.webhook_info", "settings.$" = "$.settings" }, Next = "Done" }
+      ValidateAndResolve = { Type = "Task", Resource = local.lambda_arns["validate-and-resolve"], Next = "RunFolders" }
+      RunFolders = {
+        Type = "Map"
+        ItemsPath = "$.map_items"
+        MaxConcurrency = 5
+        ResultPath = "$.outcomes"
+        Iterator = {
+          StartAt = "RunFolder"
+          States = {
+            RunFolder = { Type = "Task", Resource = "arn:aws:states:::states:startExecution.sync:2", Parameters = { "StateMachineArn" = var.run_folder_state_machine_arn, "Input.$" = "$" }, Catch = [{ ErrorEquals = ["States.ALL"], ResultPath = "$.error", Next = "NormalizeFolderOutcome" }], End = true }
+            NormalizeFolderOutcome = { Type = "Pass", Parameters = { "folder.$" = "$.folder", "status" = "infrastructure_error", "error.$" = "$.error.Cause" }, End = true }
           }
-        ]
-        Default = "RenderTestFolders"
+        }
+        Next = "RenderPR"
       }
-
-      RenderValidationError = {
-        Type     = "Task"
-        Resource = local.lambda_arns["render-timeout"]
-        Next     = "Done"
-      }
-
-      # --- Engine states (disabled for test mode) ---
-      # To revert: uncomment engine states below and change
-      # CheckValidation.Default from "RenderTestFolders" to "SubmitToEngine"
-      #
-      # SubmitToEngine → CheckSubmitSuccess → PollForDone → IsDone
-      # → WaitBeforePoll (loop) | RenderPR | RenderTimeout
-      # RenderSubmitError → Done
-
-      RenderTestFolders = {
-        Type     = "Task"
-        Resource = local.lambda_arns["render-test-folders"]
-        Next     = "Done"
-      }
-
-      Done = {
-        Type = "Pass"
-        End  = true
-      }
+      RenderPR = { Type = "Task", Resource = local.lambda_arns["render-pr"], Next = "Done" }
+      Done = { Type = "Pass", End = true }
     }
   })
-
-  tags = merge(var.tags, {
-    Name = var.project_name
-  })
+  tags = merge(var.tags, { Name = var.project_name })
 }

@@ -18,6 +18,7 @@ RUN python3 -m pip install pytest
 COPY src/ ${LAMBDA_TASK_ROOT}/src/
 COPY tests/ ${LAMBDA_TASK_ROOT}/tests/
 COPY infra/deploy/modules/run_folder/ ${LAMBDA_TASK_ROOT}/infra/deploy/modules/run_folder/
+COPY infra/deploy/modules/iac_ci/ ${LAMBDA_TASK_ROOT}/infra/deploy/modules/iac_ci/
 # Staged by the test recipe from the read-only engine repository; contract tests
 # import this exact implementation rather than reproducing its validation rules.
 COPY docker/engine_ref/payload.py ${LAMBDA_TASK_ROOT}/engine_payload.py

@@ -34,28 +34,33 @@ def render(params: ScriptParams) -> str:
         render_installer("tfsec", "1.28.10", params.execution_target, PINNED_SHA256[("tfsec", "1.28.10")]),
         render_installer("infracost", "0.10.39", params.execution_target, PINNED_SHA256[("infracost", "0.10.39")]),
     ))
-    report = "\ntfsec .\ninfracost breakdown --path ." if params.verb == "report" else ""
     return f'''#!/usr/bin/env bash
 set -euo pipefail
 upload_artifacts() {{
-  for artifact in "${{ARTIFACTS_DIR:-/tmp}}"/*; do
+  for name in init.txt validate.txt plan.txt drift.json tfsec.json infracost.json; do
+    artifact="${{ARTIFACTS_DIR:-/tmp}}/$name"
     [ -f "$artifact" ] || continue
-    curl --fail-with-body --show-error --retry 3 --upload-file "$artifact" "${{ARTIFACT_PUT_URL:?}}"
+    variable="ARTIFACT_PUT_URL_${{name^^}}"
+    variable="${{variable//./_}}"
+    url="${{!variable:-}}"
+    [ -n "$url" ] || continue
+    curl --fail-with-body --show-error --retry 3 --upload-file "$artifact" "$url"
   done
 }}
 trap upload_artifacts EXIT
 {installers}
 export PATH={directory}:$PATH
 cd {workdir}
-{tool} init -no-color
-{tool} validate -no-color
+mkdir -p "${{ARTIFACTS_DIR:-/tmp}}"
+{tool} init -no-color 2>&1 | tee "${{ARTIFACTS_DIR:-/tmp}}/init.txt"
+{tool} validate -no-color 2>&1 | tee "${{ARTIFACTS_DIR:-/tmp}}/validate.txt"
 set +e
-{tool} {command} -no-color{detailed} {flags}
+{tool} {command} -no-color{detailed} {flags} 2>&1 | tee "${{ARTIFACTS_DIR:-/tmp}}/plan.txt"
 status=$?
 set -e
 if [ "$status" -eq 2 ] && [ {str(drift).lower()} = true ]; then
   printf '%s\\n' '{{"drift":true}}' > "${{ARTIFACTS_DIR:-/tmp}}/drift.json"
 elif [ "$status" -ne 0 ]; then
   exit "$status"
-fi{report}
+fi{("\ntfsec . --format json 2>&1 | tee \"${ARTIFACTS_DIR:-/tmp}/tfsec.json\"\ninfracost breakdown --path . --format json 2>&1 | tee \"${ARTIFACTS_DIR:-/tmp}/infracost.json\"" if params.verb == "report" else "")}
 '''

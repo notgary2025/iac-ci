@@ -41,10 +41,12 @@ resource "aws_iam_role_policy" "lambda" {
             "dynamodb:PutItem",
             "dynamodb:UpdateItem",
             "dynamodb:Query",
+            "dynamodb:DeleteItem",
           ]
           Resource = [
             aws_dynamodb_table.settings.arn,
             aws_dynamodb_table.confirmations.arn,
+            aws_dynamodb_table.locks.arn,
           ]
         },
         {
@@ -60,6 +62,16 @@ resource "aws_iam_role_policy" "lambda" {
             "states:StartExecution",
           ]
           Resource = local.step_function_arn
+        },
+        {
+          Effect   = "Allow"
+          Action   = ["s3:GetObject"]
+          Resource = "${var.tmp_bucket_arn}/*"
+        },
+        {
+          Effect   = "Allow"
+          Action   = ["s3:ListBucket"]
+          Resource = var.tmp_bucket_arn
         },
       ],
       # Engine dependencies (only added when ARNs are provided)
@@ -127,10 +139,10 @@ resource "aws_iam_role_policy" "stepfunction" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["lambda:InvokeFunction"]
-      Resource = values(local.lambda_arns)
-    }]
+    Statement = [
+      { Effect = "Allow", Action = ["lambda:InvokeFunction"], Resource = values(local.lambda_arns) },
+      { Effect = "Allow", Action = ["states:StartExecution", "states:DescribeExecution", "states:StopExecution"], Resource = var.run_folder_state_machine_arn },
+      { Effect = "Allow", Action = ["events:PutTargets", "events:PutRule", "events:DescribeRule"], Resource = "arn:aws:events:*:*:rule/StepFunctionsGetEventsForStepFunctionsExecutionRule" },
+    ]
   })
 }

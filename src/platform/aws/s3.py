@@ -46,3 +46,24 @@ def get_json(bucket: str, key: str) -> Optional[dict[str, Any]]:
         if e.response["Error"]["Code"] == "NoSuchKey":
             return None
         raise
+
+
+def list_text_prefix(bucket: str, prefix: str, max_bytes: int = 262144) -> dict[str, str]:
+    """Read approved, bounded text artifacts beneath one execution prefix."""
+    client = boto3.client("s3")
+    response = client.list_objects_v2(Bucket=bucket, Prefix=prefix)
+    artifacts: dict[str, str] = {}
+    allowed = {"text/plain", "application/json", "application/octet-stream"}
+    for item in response.get("Contents", []):
+        key, size = item["Key"], item["Size"]
+        name = key.removeprefix(prefix)
+        if size > max_bytes:
+            artifacts[name] = "[artifact rejected: exceeds size limit]"
+            continue
+        response = client.get_object(Bucket=bucket, Key=key)
+        content_type = response.get("ContentType", "application/octet-stream").split(";", 1)[0]
+        if content_type not in allowed:
+            artifacts[name] = "[artifact rejected: unsupported content type]"
+            continue
+        artifacts[name] = response["Body"].read(max_bytes + 1).decode("utf-8", errors="replace")
+    return artifacts

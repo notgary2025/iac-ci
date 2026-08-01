@@ -189,6 +189,7 @@ def test_state_machine_follows_rendered_retry_transitions(monkeypatch, tmp_path)
 
     monkeypatch.setenv("PACKAGE_BUCKET_NAME", "packages")
     monkeypatch.setenv("DONE_BUCKET_NAME", "done")
+    monkeypatch.setenv("TMP_BUCKET_NAME", "tmp")
     monkeypatch.setenv("KMS_KEY_ARN", "kms")
     monkeypatch.setenv("ENGINE_INIT_LAMBDA_NAME", "engine")
     monkeypatch.setattr(prepare_handler.boto3, "Session", lambda: SimpleNamespace(get_credentials=lambda: None))

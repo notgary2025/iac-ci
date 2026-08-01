@@ -13,5 +13,5 @@ resource "aws_lambda_function" "this" {
   image_uri     = var.ecr_image_uri
   timeout       = 900
   image_config { command = [each.value] }
-  environment { variables = { PACKAGE_BUCKET_NAME = var.package_bucket_name, DONE_BUCKET_NAME = var.done_bucket_name, KMS_KEY_ARN = var.kms_key_arn, ENGINE_INIT_LAMBDA_NAME = var.engine_init_lambda_name } }
+  environment { variables = { PACKAGE_BUCKET_NAME = var.package_bucket_name, TMP_BUCKET_NAME = var.tmp_bucket_name, DONE_BUCKET_NAME = var.done_bucket_name, KMS_KEY_ARN = var.kms_key_arn, ENGINE_INIT_LAMBDA_NAME = var.engine_init_lambda_name } }
 }

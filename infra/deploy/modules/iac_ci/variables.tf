@@ -50,6 +50,9 @@ variable "assume_role_arns" {
   type        = list(string)
   default     = []
 }
+variable "tmp_bucket_name" { type = string }
+variable "tmp_bucket_arn" { type = string }
+variable "run_folder_state_machine_arn" { type = string }
 
 variable "tags" {
   description = "Tags to apply to all resources"

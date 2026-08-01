@@ -1,12 +1,12 @@
 locals {
   lambdas = {
     trigger-stepf = {
-      handler     = "src.webhook.handler.handler"
+      handler     = "src.services.webhook.handler.handler"
       timeout     = 30
       description = "Webhook receiver: HMAC validation, event filtering, starts Step Function"
     }
     parse-command = {
-      handler     = "src.command.handler.handler"
+      handler     = "src.services.resolve.handler.handler"
       timeout     = 30
       description = "Parse PR comment into action + folders"
     }
@@ -25,8 +25,8 @@ locals {
       timeout     = 30
       description = "Update PR comment to show confirmation expiry"
     }
-    validate-and-build = {
-      handler     = "src.package.handler.handler"
+    validate-and-resolve = {
+      handler     = "src.services.resolve.validate_and_resolve.handler"
       timeout     = 300
       description = "Shallow clone, read configs, validate, resolve cmds, build payload"
     }
@@ -46,7 +46,7 @@ locals {
       description = "Check S3 done endpoint"
     }
     render-pr = {
-      handler     = "src.render.handler.handler"
+      handler     = "src.services.render.handler.handler"
       timeout     = 300
       description = "Read order_events, format + post PR comment"
     }
@@ -72,7 +72,7 @@ resource "aws_lambda_function" "functions" {
   package_type  = "Image"
   image_uri     = var.ecr_image_uri
   timeout       = each.value.timeout
-  memory_size   = each.key == "validate-and-build" ? 512 : 256
+  memory_size   = each.key == "validate-and-resolve" ? 512 : 256
   description   = each.value.description
 
   image_config {
@@ -86,6 +86,8 @@ resource "aws_lambda_function" "functions" {
       LOG_LEVEL                = "INFO"
       SETTINGS_TABLE_NAME      = aws_dynamodb_table.settings.name
       CONFIRMATIONS_TABLE_NAME = aws_dynamodb_table.confirmations.name
+      LOCKS_TABLE_NAME         = aws_dynamodb_table.locks.name
+      TMP_BUCKET_NAME          = var.tmp_bucket_name
       ORDER_EVENTS_TABLE_NAME  = var.order_events_table_name
       DONE_BUCKET_NAME         = var.done_bucket_name
       ENGINE_INIT_LAMBDA_NAME  = var.engine_init_lambda_name

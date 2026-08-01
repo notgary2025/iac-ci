@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 import pytest
 from botocore.exceptions import ClientError
 
-from src.core.errors import ConfigValidationError
+from src.core.errors import ConfigValidationError, LockHeldError
 from src.core.models import RepoSettings
 from src.domain.accounts.aliases import load_account_alias
 from src.domain.engine.payload import EnginePayload

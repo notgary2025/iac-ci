@@ -4,7 +4,7 @@ resource "aws_iam_role_policy" "prepare" {
   policy = jsonencode({ Version = "2012-10-17", Statement = [
     { Effect = "Allow", Action = ["kms:GenerateDataKey", "kms:Encrypt"], Resource = var.kms_key_arn },
     { Effect = "Allow", Action = "sts:AssumeRole", Resource = "arn:aws:iam::*:role/iac-ci-target*" },
-    { Effect = "Allow", Action = ["s3:PutObject", "s3:GetObject"], Resource = ["${var.package_bucket_arn}/*", "${var.done_bucket_arn}/*"] },
+    { Effect = "Allow", Action = ["s3:PutObject", "s3:GetObject"], Resource = ["${var.package_bucket_arn}/*", "${var.tmp_bucket_arn}/*", "${var.done_bucket_arn}/*"] },
     { Effect = "Allow", Action = "lambda:InvokeFunction", Resource = var.engine_init_lambda_arn },
     { Effect = "Allow", Action = ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"], Resource = "*" }
   ] })

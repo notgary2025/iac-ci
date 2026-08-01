@@ -53,7 +53,7 @@ def handler(event: dict, _context: object) -> dict:
     config = _folder_config(event)
     resolved = resolve_commands(action, config)
     execution_id = compose_execution_id(event["run_id"], event["folder"], attempt)
-    package_bucket, done_bucket = os.environ["PACKAGE_BUCKET_NAME"], os.environ["DONE_BUCKET_NAME"]
+    package_bucket, done_bucket, tmp_bucket = os.environ["PACKAGE_BUCKET_NAME"], os.environ["DONE_BUCKET_NAME"], os.environ["TMP_BUCKET_NAME"]
     key = f"{execution_id}.zip"
     alias = load_account_alias(config.account_alias)
     role_arn = f"arn:aws:iam::{alias.account_id}:role/{alias.role_name}"
@@ -62,7 +62,10 @@ def handler(event: dict, _context: object) -> dict:
         raise ValueError("upstream_urls must be an object")
     installers = ((config.binary, config.runtime_version), *_INSTALLERS)
     expiry = budget
-    secrets = {"ARTIFACT_PUT_URL": s3.presign_put(package_bucket, f"{execution_id}/artifacts", expiry), "ARTIFACTS_DIR": "/tmp/artifacts"}
+    secrets = {"ARTIFACTS_DIR": "/tmp/artifacts"}
+    for artifact in ("init.txt", "validate.txt", "plan.txt", "drift.json", "tfsec.json", "infracost.json"):
+        name = artifact.upper().replace(".", "_")
+        secrets[f"ARTIFACT_PUT_URL_{name}"] = s3.presign_put(tmp_bucket, f"{execution_id}/{artifact}", expiry)
     for binary, version in installers:
         upstream_url = upstream_urls.get(binary)
         if not isinstance(upstream_url, str) or not upstream_url:
