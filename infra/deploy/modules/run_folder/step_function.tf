@@ -1,6 +1,11 @@
 resource "aws_sfn_state_machine" "this" {
   name     = "${var.project_name}-run-folder"
   role_arn = aws_iam_role.sfn.arn
+  logging_configuration {
+    log_destination        = "${aws_cloudwatch_log_group.step_function.arn}:*"
+    level                  = "ERROR"
+    include_execution_data = true
+  }
   definition = jsonencode({
     StartAt = "ValidateAction"
     States = {
@@ -63,9 +68,4 @@ resource "aws_sfn_state_machine" "this" {
       }
     }
   })
-  logging_configuration {
-    log_destination        = "${aws_cloudwatch_log_group.step_function.arn}:*"
-    level                  = "ERROR"
-    include_execution_data = true
-  }
 }
