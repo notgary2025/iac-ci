@@ -1,3 +1,8 @@
+# PUBLIC kit-synced modules: UpAgent work dispatch, Herdr transport tools, and run control.
+import '.shared-llm/public/extensions/common/upagent/justfile'
+import '.shared-llm/public/extensions/common/herdr/justfile'
+import '.shared-llm/public/extensions/common/runner/justfile'
+
 ENGINE_REPO_PATH := env_var_or_default("ENGINE_REPO_PATH", "../aws-execution-engine")
 install: foundation engine deploy
     @echo "Foundation, engine, and deploy complete. Follow deferred AWS gates before production use."
