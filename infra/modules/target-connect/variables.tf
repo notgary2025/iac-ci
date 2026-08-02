@@ -1,6 +1,8 @@
 variable "role_prefix" {
   description = "Prefix for IAM role names (e.g. 'iac-ci')"
   type        = string
+  # ref 4353245 - iac-ci remote executor consistency naming
+  default = "iac-ci"
 }
 
 variable "hub_lambda_exec_role_arn" {

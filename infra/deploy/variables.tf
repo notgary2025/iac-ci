@@ -1,7 +1,8 @@
 variable "project_name" {
   description = "Project name prefix for all resources"
   type        = string
-  default     = "iac-ci"
+  # ref 4353245 - iac-ci remote executor consistency naming
+  default = "iac-ci"
 }
 
 variable "image_tag" {

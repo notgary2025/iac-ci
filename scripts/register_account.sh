@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Register one target account alias used by folder configuration.
 set -euo pipefail
-REGION=us-east-1; TABLE=iac-ci-settings; ROLE_NAME=iac-ci-target
+# ref 4353245 - iac-ci remote executor consistency naming
+REGION=us-east-1; TABLE=iac-ci-settings; ROLE_NAME="${IAC_CI_ROLE_NAME:-iac-ci-executor-remote}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --help|-h) echo 'Usage: register_account.sh --alias ALIAS --account-id 12_DIGITS [--role-name NAME] [--external-id ID] [--max-ttl SECONDS] [--region REGION] [--table TABLE]'; exit 0 ;;

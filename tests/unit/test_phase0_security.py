@@ -106,6 +106,8 @@ def test_lock_expiry_reacquire_and_non_holder_release() -> None:
 def test_account_alias_loader_contract(get_account_alias: Mock) -> None:
     get_account_alias.return_value = {"account_id": "123456789012", "role_name": "iac-ci-target"}
     assert load_account_alias("prod").account_id == "123456789012"
+    get_account_alias.return_value = {"account_id": "123456789012"}
+    assert load_account_alias("prod").role_name == "iac-ci-executor-remote"
     get_account_alias.side_effect = ValueError("Unknown account alias: 'missing'")
     with pytest.raises(ValueError, match="Unknown account alias"):
         load_account_alias("missing")

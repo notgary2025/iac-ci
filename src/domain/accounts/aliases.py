@@ -10,7 +10,8 @@ class AccountAlias:
     account_id: str; role_name: str; external_id: str | None; max_ttl: int | None
 def load_account_alias(alias: str) -> AccountAlias:
     row = get_account_alias(alias)
-    account_id, role_name = row.get("account_id"), row.get("role_name", "iac-ci-target")
+    # ref 4353245 - iac-ci remote executor consistency naming
+    account_id, role_name = row.get("account_id"), row.get("role_name", "iac-ci-executor-remote")
     max_ttl = row.get("max_ttl")
     if not isinstance(account_id, str) or not _ACCOUNT.fullmatch(account_id): raise ConfigValidationError("account alias has invalid account_id")
     if not isinstance(role_name, str) or not _ROLE.fullmatch(role_name): raise ConfigValidationError("account alias has invalid role_name")

@@ -1,7 +1,12 @@
 # executor-remote role — deployed in target accounts, assumed by hub-lambda-exec
 
+# ref 4353245 - iac-ci remote executor consistency naming
+locals {
+  executor_remote_role_name = "${var.role_prefix}-executor-remote"
+}
+
 resource "aws_iam_role" "executor_remote" {
-  name = "${var.role_prefix}-executor-remote"
+  name = local.executor_remote_role_name
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -17,7 +22,7 @@ resource "aws_iam_role" "executor_remote" {
 }
 
 resource "aws_iam_role_policy" "executor_remote" {
-  name = "${var.role_prefix}-executor-remote-policy"
+  name = "${local.executor_remote_role_name}-policy"
   role = aws_iam_role.executor_remote.id
 
   policy = jsonencode({

@@ -4,6 +4,10 @@ import '.shared-llm/public/extensions/common/herdr/justfile'
 import '.shared-llm/public/extensions/common/runner/justfile'
 
 ENGINE_REPO_PATH := env_var_or_default("ENGINE_REPO_PATH", "../aws-execution-engine")
+# ref 4353245 - iac-ci remote executor consistency naming
+IAC_CI_PROJECT := env_var_or_default("IAC_CI_PROJECT", "iac-ci")
+# ref 4353245 - iac-ci remote executor consistency naming
+export TF_VAR_project_name := IAC_CI_PROJECT
 install: foundation engine deploy
     @echo "Foundation, engine, and deploy complete. Follow deferred AWS gates before production use."
 foundation:

@@ -2,6 +2,11 @@ provider "aws" {
   region = var.aws_region
 }
 
+# ref 4353245 - iac-ci remote executor consistency naming
+locals {
+  executor_remote_role_name = "${var.project_name}-executor-remote"
+}
+
 module "ecr" {
   source       = "./modules/ecr"
   project_name = var.project_name

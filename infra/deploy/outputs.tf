@@ -28,4 +28,9 @@ output "executor_local_role_arn" {
   value       = module.hub_setup.executor_local_role_arn
 }
 
+output "executor_remote_role_name" {
+  description = "Derived target-account executor role name"
+  value       = local.executor_remote_role_name
+}
+
 output "alarm_topic_arn" { value = module.iac_ci.alarm_topic_arn }
