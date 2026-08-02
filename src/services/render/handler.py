@@ -21,7 +21,7 @@ def _outcome(raw: dict[str, Any]) -> dict[str, Any]:
     output = raw.get("output", raw)
     if not isinstance(output, dict):
         return {"folder": raw.get("folder", "unknown"), "status": "infrastructure_error", "error": "inner execution returned invalid output"}
-    return {**output, "folder": raw.get("folder", output.get("folder", "unknown")), "execution_id": raw.get("execution_id", output.get("exec_id", output.get("execution_id")))}
+    return {**output, "folder": raw.get("folder", output.get("folder", "unknown")), "execution_id": output.get("exec_id") or output.get("execution_id") or raw.get("execution_id")}
 
 def handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     webhook = event["webhook_info"]

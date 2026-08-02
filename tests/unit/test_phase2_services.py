@@ -130,6 +130,30 @@ def test_render_posts_locked_reply_without_artifact_read_or_release(monkeypatch)
     assert "Run already in progress" in comments[0] and "| busy | in progress |" in comments[1]
 
 
+def test_render_uses_retry_execution_self_reported_id_for_artifact_prefix(monkeypatch):
+    monkeypatch.setenv("LOCKS_TABLE_NAME", "locks"); monkeypatch.setenv("TMP_BUCKET_NAME", "tmp")
+    monkeypatch.setattr(render.boto3, "client", lambda *_: SimpleNamespace(get_parameter=lambda **_: {"Parameter": {"Value": "token"}}))
+    monkeypatch.setattr(render.boto3, "resource", lambda *_: SimpleNamespace(Table=lambda _: object()))
+    monkeypatch.setattr(render, "GitHubClient", lambda _: object())
+    stale_outer_id = "run.deadbeef.0"
+    retry_exec_id = "run.deadbeef.1"
+    listed_prefixes = []
+    comments = []
+    monkeypatch.setattr(render, "list_text_prefix", lambda _bucket, prefix, *_: listed_prefixes.append(prefix) or {"plan.txt": "Plan: 1 to add, 0 to change, 0 to destroy"})
+    monkeypatch.setattr(render.run_lock, "release", lambda *_: None)
+    monkeypatch.setattr(render, "_upsert", lambda *_args: comments.append((_args[3], _args[4])) or 1)
+
+    render.handler({
+        "webhook_info": {"repo_name": "org/repo", "pr_number": 7},
+        "settings": {"ssm_iac_ci_github_token": "/token"},
+        "outcomes": [{"folder": "infra/vpc", "execution_id": stale_outer_id, "output": {"exec_id": retry_exec_id, "status": "succeeded"}}],
+    }, None)
+
+    assert listed_prefixes == [f"{retry_exec_id}/"]
+    folder_body = next(body for body, suffix in comments if suffix == "folder-infra/vpc")
+    assert folder_body.strip()
+
+
 def test_render_posts_bounded_config_error_feedback_from_normalized_outcome(monkeypatch):
     monkeypatch.setenv("LOCKS_TABLE_NAME", "locks"); monkeypatch.setenv("TMP_BUCKET_NAME", "tmp")
     monkeypatch.setattr(render.boto3, "client", lambda *_: SimpleNamespace(get_parameter=lambda **_: {"Parameter": {"Value": "token"}}))
