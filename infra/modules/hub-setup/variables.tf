@@ -8,7 +8,6 @@ variable "role_prefix" {
 variable "target_account_ids" {
   description = "Registered target AWS account IDs whose executor-remote roles may be assumed"
   type        = set(string)
-  default     = []
 
   validation {
     condition     = alltrue([for account_id in var.target_account_ids : can(regex("^[0-9]{12}$", account_id))])

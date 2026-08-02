@@ -13,6 +13,6 @@ Register the account alias using `just register-account`; its account id, role n
 optional external id, and optional TTL are stored in the settings table. The target
 policy permits state/lock access and read-only planning while explicitly denying
 mutations. Adding an account has two required steps: register the row, then add the
-account ID to the deploy stack's `target_account_ids` value and re-run `just deploy`.
-The hub's AssumeRole policy is intentionally restricted to that explicit allow-list.
-Raw Terraform is fallback.
+account ID to the deploy stack's `target_account_ids` Terraform HCL list (for example
+`["123456789012"]`) and re-run `just deploy`. The hub's AssumeRole policy is
+intentionally restricted to that explicit allow-list. Raw Terraform is fallback.

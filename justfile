@@ -8,15 +8,20 @@ ENGINE_REPO_PATH := env_var_or_default("ENGINE_REPO_PATH", "../aws-execution-eng
 IAC_CI_PROJECT := env_var_or_default("IAC_CI_PROJECT", "iac-ci")
 # ref 4353245 - iac-ci remote executor consistency naming
 export TF_VAR_project_name := IAC_CI_PROJECT
-install: foundation engine deploy
+IAC_CI_TARGET_ACCOUNT_IDS := env_var_or_default("IAC_CI_TARGET_ACCOUNT_IDS", "")
+install target_account_ids=IAC_CI_TARGET_ACCOUNT_IDS:
+    @target_account_ids='{{target_account_ids}}'; if [ -z "$target_account_ids" ]; then echo "Error: target_account_ids is required (example: IAC_CI_TARGET_ACCOUNT_IDS='[\"123456789012\"]' just install)." >&2; exit 1; fi
+    @just foundation
+    @just engine
+    @just deploy '{{target_account_ids}}'
     @echo "Foundation, engine, and deploy complete. Follow deferred AWS gates before production use."
 foundation:
     terraform -chdir=infra/foundation init && terraform -chdir=infra/foundation apply
 engine:
     @if [ ! -f "{{ENGINE_REPO_PATH}}/justfile" ] || ! just --justfile "{{ENGINE_REPO_PATH}}/justfile" --list >/dev/null 2>&1; then echo "engine justfile not present yet; see deferred gates" >&2; exit 1; fi
     just --justfile "{{ENGINE_REPO_PATH}}/justfile" install
-deploy:
-    terraform -chdir=infra/deploy init && terraform -chdir=infra/deploy apply
+deploy target_account_ids=IAC_CI_TARGET_ACCOUNT_IDS:
+    @target_account_ids='{{target_account_ids}}'; if [ -z "$target_account_ids" ]; then echo "Error: target_account_ids is required (example: IAC_CI_TARGET_ACCOUNT_IDS='[\"123456789012\"]' just deploy). Register target accounts and re-apply the hub stack." >&2; exit 1; fi; terraform -chdir=infra/deploy init && terraform -chdir=infra/deploy apply -var "target_account_ids=$target_account_ids"
 register-repo *ARGS:
     @if [ -n "{{ARGS}}" ]; then ./scripts/register_repo.sh {{ARGS}}; else ./scripts/register_repo.sh --help; fi
 register-account *ARGS:

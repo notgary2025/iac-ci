@@ -69,5 +69,4 @@ variable "done_bucket_arn" {
 variable "target_account_ids" {
   description = "Registered target AWS account IDs whose executor-remote roles the hub may assume"
   type        = set(string)
-  default     = []
 }

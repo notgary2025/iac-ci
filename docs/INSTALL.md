@@ -8,14 +8,18 @@ provided only as a recovery fallback.
 2. Deploy the execution engine with `just engine`, supplying the foundation outputs
    to its documented tfvars. The engine repository and its justfile are owned
    separately.
-3. Build and deploy iac-ci with `just deploy`; it consumes foundation outputs and
-   engine init Lambda outputs as tfvars. For fallback use `tofu -chdir=infra/deploy
-   init` followed by `tofu -chdir=infra/deploy apply` with the same variables.
+3. Build and deploy iac-ci with `just deploy '["123456789012"]'` (or set
+   `IAC_CI_TARGET_ACCOUNT_IDS` to that Terraform HCL list). It consumes foundation
+   outputs and engine init Lambda outputs as tfvars. For fallback use
+   `tofu -chdir=infra/deploy init` followed by `tofu -chdir=infra/deploy apply` with
+   the same variables, including `target_account_ids`.
 4. In each target account deploy `infra/modules/target-connect` with the hub role
    ARN, a unique external ID, and read-only plan policy. See ACCOUNTS.md.
 5. Store GitHub credentials and the webhook secret in SSM. Run `just register-repo`,
    `just register-account`, and `just create-webhook`; never pass secret values on
-   the command line.
+   the command line. Adding an account is always two steps: register the row, then
+   add that 12-digit ID to `target_account_ids` and re-run `just deploy` so the hub
+   policy can assume it.
 6. Open a same-repository PR and comment `tf plan <folder>` to make the first safe
    run. Apply and destroy are intentionally unavailable.
 

@@ -21,3 +21,5 @@ fields="\"pk\":{\"S\":\"account\"},\"sk\":{\"S\":\"$ALIAS\"},\"account_id\":{\"S
 [[ -z "${MAX_TTL:-}" ]] || fields+=",\"max_ttl\":{\"N\":\"$MAX_TTL\"}"
 item="{$fields}"
 aws dynamodb put-item --region "$REGION" --table-name "$TABLE" --item "$item"
+echo "Registered account alias $ALIAS ($ACCOUNT_ID) with role $ROLE_NAME"
+echo "Reminder: add $ACCOUNT_ID to target_account_ids and re-run just deploy before using this account."

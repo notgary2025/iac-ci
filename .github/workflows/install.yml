@@ -1,5 +1,6 @@
 name: Install iac-ci
 
+# Deprecated apply path; the justfile is the canonical installer.
 on:
   workflow_dispatch:
     inputs:
@@ -9,9 +10,14 @@ on:
         default: us-east-1
         type: string
       project_name:
+        # ref 4353245 - iac-ci remote executor consistency naming
         description: Project name prefix for all resources
         required: true
         default: iac-ci
+        type: string
+      target_account_ids:
+        description: Required Terraform HCL list of registered target AWS account IDs, e.g. ["123456789012"]
+        required: true
         type: string
       state_bucket_name:
         description: Terraform state bucket name (leave empty to generate one)
@@ -131,7 +137,8 @@ jobs:
           terraform apply -auto-approve -target=module.ecr \
             -var="image_tag=${{ github.sha }}" \
             -var="aws_region=${{ inputs.aws_region }}" \
-            -var="project_name=${{ inputs.project_name }}"
+            -var="project_name=${{ inputs.project_name }}" \
+            -var='target_account_ids=${{ inputs.target_account_ids }}'
           echo "repo_url=$(terraform output -raw ecr_repo_url)" >> "$GITHUB_OUTPUT"
 
       - name: Build and push iac-ci image
@@ -156,4 +163,5 @@ jobs:
             -var="done_bucket_name=$(terraform -chdir=../foundation output -raw done_bucket_name)" \
             -var="done_bucket_arn=$(terraform -chdir=../foundation output -raw done_bucket_arn)" \
             -var="engine_init_lambda_name=${{ inputs.engine_init_lambda_name }}" \
-            -var="engine_init_lambda_arn=${{ inputs.engine_init_lambda_arn }}"
+            -var="engine_init_lambda_arn=${{ inputs.engine_init_lambda_arn }}" \
+            -var='target_account_ids=${{ inputs.target_account_ids }}'
