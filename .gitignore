@@ -17,3 +17,5 @@ terraform.tfvars
 
 # Local CA certificates used only by Docker test builds behind TLS interception.
 docker/certs/*.crt
+.memsearch
+work-log
