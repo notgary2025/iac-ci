@@ -3,6 +3,8 @@ import '.shared-llm/public/extensions/common/upagent/justfile'
 import '.shared-llm/public/extensions/common/herdr/justfile'
 import '.shared-llm/public/extensions/common/runner/justfile'
 
+set positional-arguments
+
 ENGINE_REPO_PATH := env_var_or_default("ENGINE_REPO_PATH", "../aws-execution-engine")
 # ref 4353245 - iac-ci remote executor consistency naming
 IAC_CI_PROJECT := env_var_or_default("IAC_CI_PROJECT", "iac-ci")
@@ -25,11 +27,11 @@ engine:
 deploy target_account_ids=IAC_CI_TARGET_ACCOUNT_IDS state_bucket_arn=IAC_CI_STATE_BUCKET_ARN lock_table_arn=IAC_CI_LOCK_TABLE_ARN:
     @target_account_ids='{{target_account_ids}}'; state_bucket_arn='{{state_bucket_arn}}'; lock_table_arn='{{lock_table_arn}}'; if [ -z "$target_account_ids" ] || [ -z "$state_bucket_arn" ] || [ -z "$lock_table_arn" ]; then echo "Error: target_account_ids, state_bucket_arn, and lock_table_arn are required. Register target accounts and re-apply the hub stack." >&2; exit 1; fi; terraform -chdir=infra/deploy init && terraform -chdir=infra/deploy apply -var "target_account_ids=$target_account_ids" -var "state_bucket_arn=$state_bucket_arn" -var "lock_table_arn=$lock_table_arn"
 register-repo *ARGS:
-    @if [ -n "{{ARGS}}" ]; then ./scripts/register_repo.sh {{ARGS}}; else ./scripts/register_repo.sh --help; fi
+    @if [ $# -gt 0 ]; then ./scripts/register_repo.sh "$@"; else ./scripts/register_repo.sh --help; fi
 register-account *ARGS:
-    @if [ -n "{{ARGS}}" ]; then ./scripts/register_account.sh {{ARGS}}; else ./scripts/register_account.sh --help; fi
+    @if [ $# -gt 0 ]; then ./scripts/register_account.sh "$@"; else ./scripts/register_account.sh --help; fi
 create-webhook *ARGS:
-    @if [ -n "{{ARGS}}" ]; then ./scripts/create_webhook.sh {{ARGS}}; else ./scripts/create_webhook.sh --help; fi
+    @if [ $# -gt 0 ]; then ./scripts/create_webhook.sh "$@"; else ./scripts/create_webhook.sh --help; fi
 update: engine deploy
 teardown:
     terraform -chdir=infra/deploy destroy && terraform -chdir=infra/foundation destroy
