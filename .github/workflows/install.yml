@@ -19,6 +19,10 @@ on:
         description: Required Terraform HCL list of registered target AWS account IDs, e.g. ["123456789012"]
         required: true
         type: string
+      lock_table_arn:
+        description: Existing Terraform state lock table ARN for same-account execution
+        required: true
+        type: string
       state_bucket_name:
         description: Terraform state bucket name (leave empty to generate one)
         required: false
@@ -100,6 +104,7 @@ jobs:
           echo "bucket=$bucket" >> "$GITHUB_OUTPUT"
 
       - name: Bootstrap Terraform state
+        id: bootstrap
         working-directory: infra/bootstrap
         run: |
           terraform init
@@ -107,6 +112,7 @@ jobs:
             -var="state_bucket_name=${{ steps.state.outputs.bucket }}" \
             -var="aws_region=${{ inputs.aws_region }}" \
             -var="project_name=${{ inputs.project_name }}"
+          echo "bucket_arn=$(terraform output -raw bucket_arn)" >> "$GITHUB_OUTPUT"
 
       - name: Configure foundation and deploy state
         run: |
@@ -138,7 +144,9 @@ jobs:
             -var="image_tag=${{ github.sha }}" \
             -var="aws_region=${{ inputs.aws_region }}" \
             -var="project_name=${{ inputs.project_name }}" \
-            -var='target_account_ids=${{ inputs.target_account_ids }}'
+            -var='target_account_ids=${{ inputs.target_account_ids }}' \
+            -var="state_bucket_arn=${{ steps.bootstrap.outputs.bucket_arn }}" \
+            -var="lock_table_arn=${{ inputs.lock_table_arn }}"
           echo "repo_url=$(terraform output -raw ecr_repo_url)" >> "$GITHUB_OUTPUT"
 
       - name: Build and push iac-ci image
@@ -164,4 +172,6 @@ jobs:
             -var="done_bucket_arn=$(terraform -chdir=../foundation output -raw done_bucket_arn)" \
             -var="engine_init_lambda_name=${{ inputs.engine_init_lambda_name }}" \
             -var="engine_init_lambda_arn=${{ inputs.engine_init_lambda_arn }}" \
-            -var='target_account_ids=${{ inputs.target_account_ids }}'
+            -var='target_account_ids=${{ inputs.target_account_ids }}' \
+            -var="state_bucket_arn=${{ steps.bootstrap.outputs.bucket_arn }}" \
+            -var="lock_table_arn=${{ inputs.lock_table_arn }}"

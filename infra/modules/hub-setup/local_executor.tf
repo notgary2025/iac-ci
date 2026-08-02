@@ -23,10 +23,32 @@ resource "aws_iam_role_policy" "executor_local" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "DenyInfrastructureMutation"
-        Effect   = "Deny"
-        Action   = ["iam:*", "cloudformation:*", "ec2:Run*", "ec2:Terminate*", "ec2:Create*", "ec2:Delete*", "ec2:Modify*", "s3:CreateBucket", "s3:DeleteBucket", "s3:PutBucket*", "dynamodb:CreateTable", "dynamodb:DeleteTable", "dynamodb:UpdateTable"]
-        Resource = "*"
+        Sid      = "TerraformStateReadWrite"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+        Resource = "${var.state_bucket_arn}/*"
+      },
+      {
+        Sid      = "TerraformStateList"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = var.state_bucket_arn
+      },
+      {
+        Sid      = "TerraformLockReadWrite"
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem", "dynamodb:DescribeTable"]
+        Resource = var.lock_table_arn
+      },
+      {
+        Sid    = "DenyInfrastructureMutationOutsideStateAndLock"
+        Effect = "Deny"
+        Action = ["iam:*", "cloudformation:*", "ec2:Run*", "ec2:Terminate*", "ec2:Create*", "ec2:Delete*", "ec2:Modify*", "s3:CreateBucket", "s3:DeleteBucket", "s3:PutBucket*", "dynamodb:CreateTable", "dynamodb:DeleteTable", "dynamodb:UpdateTable"]
+        NotResource = [
+          var.state_bucket_arn,
+          "${var.state_bucket_arn}/*",
+          var.lock_table_arn,
+        ]
       },
     ]
   })

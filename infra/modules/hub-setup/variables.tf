@@ -14,3 +14,13 @@ variable "target_account_ids" {
     error_message = "target_account_ids must contain only 12-digit AWS account IDs."
   }
 }
+
+variable "state_bucket_arn" {
+  description = "ARN of the main account Terraform state bucket used by same-account execution"
+  type        = string
+}
+
+variable "lock_table_arn" {
+  description = "ARN of the main account Terraform state lock table used by same-account execution"
+  type        = string
+}

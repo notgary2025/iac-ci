@@ -70,3 +70,13 @@ variable "target_account_ids" {
   description = "Registered target AWS account IDs whose executor-remote roles the hub may assume"
   type        = set(string)
 }
+
+variable "state_bucket_arn" {
+  description = "ARN of the main account Terraform state bucket used by same-account execution"
+  type        = string
+}
+
+variable "lock_table_arn" {
+  description = "ARN of the main account Terraform state lock table used by same-account execution"
+  type        = string
+}
